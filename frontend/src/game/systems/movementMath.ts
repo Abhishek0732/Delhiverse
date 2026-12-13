@@ -1,0 +1,95 @@
+import type { DistrictId } from '../../stores/gameStore';
+
+export interface MovementInput {
+  forward: boolean;
+  backward: boolean;
+  left: boolean;
+  right: boolean;
+  sprint: boolean;
+}
+
+export interface HorizontalVelocity {
+  vx: number;
+  vz: number;
+  speed: number;
+  targetYaw: number | null;
+}
+
+export const WALK_SPEED = 5.5;
+export const SPRINT_SPEED = 10.5;
+
+/**
+ * Computes camera-relative XZ movement velocity and facing yaw from digital inputs.
+ * Camera yaw = 0 faces toward -Z (north toward India Gate).
+ */
+export function computeCameraRelativeMovement(
+  input: MovementInput,
+  cameraYaw: number
+): HorizontalVelocity {
+  const localZ = (input.backward ? 1 : 0) - (input.forward ? 1 : 0);
+  const localX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+
+  if (localX === 0 && localZ === 0) {
+    return { vx: 0, vz: 0, speed: 0, targetYaw: null };
+  }
+
+  const length = Math.hypot(localX, localZ);
+  const nx = localX / length;
+  const nz = localZ / length;
+
+  const cosYaw = Math.cos(cameraYaw);
+  const sinYaw = Math.sin(cameraYaw);
+
+  const worldX = nx * cosYaw + nz * sinYaw;
+  const worldZ = -nx * sinYaw + nz * cosYaw;
+
+  const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
+  return {
+    vx: worldX * speed,
+    vz: worldZ * speed,
+    speed,
+    targetYaw: Math.atan2(worldX, worldZ)
+  };
+}
+
+/**
+ * Smoothly interpolates between two angles in radians along the shortest arc.
+ */
+export function lerpAngle(current: number, target: number, alpha: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * Math.min(1, Math.max(0, alpha));
+}
+
+/**
+ * Resolves the active Central Delhi district label based on world XZ coordinates.
+ */
+export function resolveCentralDelhiDistrict(
+  z: number,
+  x = 0
+): {
+  id: DistrictId;
+  label: string;
+} {
+  if (x >= 228) {
+    return { id: 'noida-sector-18', label: 'Noida Sector 18 & Expressway — NCR' };
+  }
+  if (x >= 164) {
+    return { id: 'yamuna-bridge', label: 'Yamuna Cable-Stayed Bridge — East Delhi' };
+  }
+  if (x >= 72) {
+    return { id: 'east-metro', label: 'Delhi Metro Station Corridor — New Delhi' };
+  }
+  if (x <= -125 && z >= 25 && z <= 105) {
+    return { id: 'delhi-mall', label: 'Delhi Mall & Select Plaza — New Delhi' };
+  }
+  if (z <= -52) {
+    return { id: 'india-gate', label: 'India Gate C-Hexagon — New Delhi' };
+  }
+  if (x <= -42 && z >= -45 && z <= 35) {
+    return { id: 'janpath', label: 'Janpath Avenue — New Delhi' };
+  }
+  if (z >= 110) {
+    return { id: 'central-vista', label: 'Raisina Hill Vista — New Delhi' };
+  }
+  return { id: 'kartavya-path', label: 'Kartavya Path — Central Delhi' };
+}

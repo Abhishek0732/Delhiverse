@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeCameraRelativeMovement,
+  lerpAngle,
+  resolveCentralDelhiDistrict,
+  SPRINT_SPEED,
+  WALK_SPEED
+} from './movementMath';
+
+describe('computeCameraRelativeMovement', () => {
+  it('returns zero velocity when no directional keys are pressed', () => {
+    const result = computeCameraRelativeMovement(
+      { forward: false, backward: false, left: false, right: false, sprint: false },
+      0
+    );
+    expect(result).toEqual({ vx: 0, vz: 0, speed: 0, targetYaw: null });
+  });
+
+  it('moves along -Z when pressing forward with zero camera yaw', () => {
+    const result = computeCameraRelativeMovement(
+      { forward: true, backward: false, left: false, right: false, sprint: false },
+      0
+    );
+    expect(result.vx).toBeCloseTo(0, 5);
+    expect(result.vz).toBeCloseTo(-WALK_SPEED, 5);
+    expect(result.speed).toBe(WALK_SPEED);
+  });
+
+  it('normalizes diagonal movement and applies sprint speed', () => {
+    const result = computeCameraRelativeMovement(
+      { forward: true, backward: false, left: false, right: true, sprint: true },
+      0
+    );
+    expect(Math.hypot(result.vx, result.vz)).toBeCloseTo(SPRINT_SPEED, 5);
+    expect(result.vx).toBeGreaterThan(0);
+    expect(result.vz).toBeLessThan(0);
+  });
+});
+
+describe('lerpAngle', () => {
+  it('takes the shortest path across PI/-PI boundary', () => {
+    const result = lerpAngle(Math.PI - 0.1, -Math.PI + 0.1, 0.5);
+    expect(Math.abs(Math.abs(result) - Math.PI)).toBeLessThan(0.05);
+  });
+});
+
+describe('resolveCentralDelhiDistrict', () => {
+  it('identifies Central Delhi, Metro, Mall, Yamuna Bridge, and Noida zones', () => {
+    expect(resolveCentralDelhiDistrict(-80, 0).id).toBe('india-gate');
+    expect(resolveCentralDelhiDistrict(0, 0).id).toBe('kartavya-path');
+    expect(resolveCentralDelhiDistrict(140, 0).id).toBe('central-vista');
+    expect(resolveCentralDelhiDistrict(-10, -70).id).toBe('janpath');
+    expect(resolveCentralDelhiDistrict(0, 95).id).toBe('east-metro');
+    expect(resolveCentralDelhiDistrict(65, -155).id).toBe('delhi-mall');
+    expect(resolveCentralDelhiDistrict(-15, 195).id).toBe('yamuna-bridge');
+    expect(resolveCentralDelhiDistrict(-15, 275).id).toBe('noida-sector-18');
+  });
+});

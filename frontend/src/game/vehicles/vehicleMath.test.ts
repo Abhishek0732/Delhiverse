@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeVehicleExitPosition,
+  MAX_FORWARD_SPEED,
+  MAX_REVERSE_SPEED,
+  stepArcadeVehicle
+} from './vehicleMath';
+
+describe('stepArcadeVehicle', () => {
+  it('accelerates forward along -Z when yaw is 0', () => {
+    const res = stepArcadeVehicle(
+      0,
+      0,
+      0,
+      { throttle: true, brakeReverse: false, steerLeft: false, steerRight: false, handbrake: false },
+      0.5
+    );
+    expect(res.forwardSpeed).toBeGreaterThan(0);
+    expect(res.vx).toBeCloseTo(0, 5);
+    expect(res.vz).toBeLessThan(0);
+  });
+
+  it('caps forward and reverse speeds at configured limits', () => {
+    const fwd = stepArcadeVehicle(
+      MAX_FORWARD_SPEED,
+      0,
+      0,
+      { throttle: true, brakeReverse: false, steerLeft: false, steerRight: false, handbrake: false },
+      1
+    );
+    expect(fwd.forwardSpeed).toBe(MAX_FORWARD_SPEED);
+
+    const rev = stepArcadeVehicle(
+      MAX_REVERSE_SPEED,
+      0,
+      0,
+      { throttle: false, brakeReverse: true, steerLeft: false, steerRight: false, handbrake: false },
+      1
+    );
+    expect(rev.forwardSpeed).toBe(MAX_REVERSE_SPEED);
+  });
+
+  it('turns left when moving forward and steering left', () => {
+    const res = stepArcadeVehicle(
+      12,
+      0,
+      0.4,
+      { throttle: true, brakeReverse: false, steerLeft: true, steerRight: false, handbrake: false },
+      0.2
+    );
+    expect(res.yaw).toBeGreaterThan(0);
+  });
+
+  it('places exit position to the left of the driver door', () => {
+    const exit = computeVehicleExitPosition(10, 0.8, 20, 0);
+    expect(exit.x).toBeCloseTo(7.5, 5);
+    expect(exit.z).toBeCloseTo(20, 5);
+  });
+});

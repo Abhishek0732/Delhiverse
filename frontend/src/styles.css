@@ -1,0 +1,277 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #171412;
+  color: #f8f5ef;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.game-canvas-wrapper {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.hud-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 22px;
+}
+
+.hud-top-row,
+.hud-bottom-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.hud-top-row {
+  align-items: flex-start;
+}
+
+.hud-left-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 390px;
+}
+
+.hud-right-stack {
+  min-width: 120px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hud-center-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-card {
+  background: rgba(24, 20, 18, 0.76);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(235, 193, 134, 0.28);
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.hud-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #eab364;
+  font-weight: 700;
+}
+
+.hud-district {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.hud-mission-card {
+  padding: 10px 14px;
+}
+
+.hud-mission-desc {
+  font-size: 13px;
+  color: #ece6dc;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+.hud-mission-target {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #f7c97e;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hud-wallet {
+  color: #4ade80;
+}
+
+.hud-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(234, 179, 100, 0.2);
+  color: #f7c97e;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.hud-mission-toast {
+  background: rgba(217, 119, 6, 0.92);
+  border: 1px solid rgba(254, 243, 199, 0.5);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.hud-interact-pill {
+  background: rgba(20, 22, 26, 0.88);
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+.hud-center-hint {
+  background: rgba(24, 20, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 7px 15px;
+  font-size: 12px;
+  color: #f4ece0;
+}
+
+.hud-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: #ded6ca;
+}
+
+.hud-controls strong {
+  color: #f7c97e;
+  margin-right: 4px;
+}
+
+.hud-minimap-frame {
+  background: rgba(24, 20, 18, 0.82);
+  border: 1px solid rgba(235, 193, 134, 0.35);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.hud-minimap-frame canvas {
+  border-radius: 6px;
+  display: block;
+}
+
+.hud-minimap-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #e5caa0;
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.hud-speedometer {
+  min-width: 112px;
+  text-align: center;
+}
+
+.hud-speed-value {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fbbf24;
+}
+
+.hud-speed-unit {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #d6cfc4;
+  margin-top: 3px;
+}
+
+.hud-brake-tag {
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f87171;
+  letter-spacing: 0.1em;
+}
+
+.hud-action-btn {
+  pointer-events: auto;
+}
+
+.hud-pause-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  background: rgba(14, 12, 10, 0.68);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-pause-modal {
+  background: #211c18;
+  border: 1px solid rgba(235, 193, 134, 0.35);
+  border-radius: 14px;
+  padding: 28px 32px;
+  max-width: 380px;
+  text-align: center;
+}
+
+.hud-pause-modal h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.hud-pause-modal p {
+  margin: 0 0 20px;
+  color: #cfc6b9;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.hud-button {
+  background: #d97706;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-button:hover {
+  background: #b45309;
+}
