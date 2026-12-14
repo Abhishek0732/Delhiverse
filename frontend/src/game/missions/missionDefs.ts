@@ -80,6 +80,28 @@ const RAW_MISSIONS: MissionDef[] = [
     rewardRupees: 900,
     rewardXp: 300,
     timeLimitSec: 110
+  },
+  {
+    id: 'red-fort-heritage',
+    title: 'Lal Qila Heritage Run',
+    description: 'Drive north past India Gate along Netaji Subhash Marg to the Red Fort Lahori Gate.',
+    targetLabel: 'Red Fort Lahori Gate',
+    targetPos: [0, 0, -270],
+    radius: 12,
+    rewardRupees: 750,
+    rewardXp: 250,
+    timeLimitSec: 95
+  },
+  {
+    id: 'chandni-chowk-bazaar',
+    title: 'Chandni Chowk Spice Run',
+    description: 'Navigate the crowded Chandni Chowk bazaar west of Red Fort to Khari Baoli.',
+    targetLabel: 'Chandni Chowk Bazaar',
+    targetPos: [-72, 0, -256],
+    radius: 12,
+    rewardRupees: 800,
+    rewardXp: 280,
+    timeLimitSec: 100
   }
 ];
 

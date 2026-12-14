@@ -33,9 +33,16 @@ docker compose down
 | `W / A / S / D` | Move on foot or drive/steer vehicle |
 | `Shift` | Sprint (on foot) |
 | `Space` | Jump (on foot) / Handbrake (driving) |
-| `E` | Enter / Exit Delhi Cruiser vehicle |
+| `E` | Enter / Exit any vehicle (Cruiser, Sedan, Auto, DTC Bus) |
+| `H` | Honk vehicle horn |
 | `R` | Reset vehicle upright if stuck |
 | `T` | Cycle Golden Hour / Dusk / Night |
 | `M` | Start next Central Delhi mission |
+| `N` | Switch Car FM song (when driving) |
+| `U` | Mute / unmute music & audio |
 | `Mouse / Wheel` | Orbit camera & zoom |
 | `Esc` | Release mouse / toggle pause |
+
+## Audio Attribution
+
+- *Naraina*, *Jalandhar*, and *Dhaka* by Kevin MacLeod ([incompetech.com](https://incompetech.com/)), licensed under Creative Commons: By Attribution 4.0 License.

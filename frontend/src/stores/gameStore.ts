@@ -8,7 +8,9 @@ export type DistrictId =
   | 'east-metro'
   | 'delhi-mall'
   | 'yamuna-bridge'
-  | 'noida-sector-18';
+  | 'noida-sector-18'
+  | 'red-fort'
+  | 'chandni-chowk';
 
 export type PlayerMode = 'on-foot' | 'driving';
 export type TimeOfDay = 'golden' | 'dusk' | 'night';
@@ -29,14 +31,19 @@ interface GameState {
   isPaused: boolean;
   isPointerLocked: boolean;
   mode: PlayerMode;
+  activeVehicleLabel: string;
   timeOfDay: TimeOfDay;
   currentDistrict: DistrictId;
   districtLabel: string;
   interactionPrompt: string | null;
   fps: number;
   isSprinting: boolean;
+  isMuted: boolean;
+  isAudioBlocked: boolean;
+  radioTrackIndex: number;
   speedKmh: number;
   handbrakeActive: boolean;
+  isHonking: boolean;
   wallet: number;
   xp: number;
   discoveredLocations: DistrictId[];
@@ -46,12 +53,16 @@ interface GameState {
   setPaused: (paused: boolean) => void;
   togglePaused: () => void;
   setPointerLocked: (locked: boolean) => void;
-  setMode: (mode: PlayerMode) => void;
+  setMode: (mode: PlayerMode, vehicleLabel?: string) => void;
   cycleTimeOfDay: () => void;
   setDistrict: (id: DistrictId, label: string) => void;
   setInteractionPrompt: (prompt: string | null) => void;
   setFps: (fps: number) => void;
   setSprinting: (sprinting: boolean) => void;
+  toggleMuted: () => void;
+  setAudioBlocked: (blocked: boolean) => void;
+  nextRadioTrack: () => void;
+  setHonking: (honking: boolean) => void;
   setVehicleTelemetry: (speedKmh: number, handbrakeActive: boolean) => void;
   startMission: (mission: Omit<ActiveMissionState, 'startedAtMs'>) => void;
   completeActiveMission: () => void;
@@ -65,14 +76,19 @@ export const useGameStore = create<GameState>((set) => ({
   isPaused: false,
   isPointerLocked: false,
   mode: 'on-foot',
+  activeVehicleLabel: 'Delhi Cruiser',
   timeOfDay: 'golden',
   currentDistrict: 'kartavya-path',
   districtLabel: 'Kartavya Path — Central Delhi',
   interactionPrompt: null,
   fps: 60,
   isSprinting: false,
+  isMuted: false,
+  isAudioBlocked: false,
+  radioTrackIndex: 0,
   speedKmh: 0,
   handbrakeActive: false,
+  isHonking: false,
   wallet: 500,
   xp: 0,
   discoveredLocations: ['kartavya-path'],
@@ -83,7 +99,14 @@ export const useGameStore = create<GameState>((set) => ({
   setPaused: (isPaused) => set({ isPaused }),
   togglePaused: () => set((state) => ({ isPaused: !state.isPaused })),
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
-  setMode: (mode) => set({ mode, speedKmh: 0, handbrakeActive: false }),
+  setMode: (mode, vehicleLabel) =>
+    set((state) => ({
+      mode,
+      activeVehicleLabel: vehicleLabel ?? state.activeVehicleLabel,
+      speedKmh: 0,
+      handbrakeActive: false,
+      isHonking: false
+    })),
   cycleTimeOfDay: () =>
     set((state) => {
       const idx = TIME_CYCLE_ORDER.indexOf(state.timeOfDay);
@@ -100,6 +123,10 @@ export const useGameStore = create<GameState>((set) => ({
   setInteractionPrompt: (interactionPrompt) => set({ interactionPrompt }),
   setFps: (fps) => set({ fps }),
   setSprinting: (isSprinting) => set({ isSprinting }),
+  toggleMuted: () => set((state) => ({ isMuted: !state.isMuted })),
+  setAudioBlocked: (isAudioBlocked) => set({ isAudioBlocked }),
+  nextRadioTrack: () => set((state) => ({ radioTrackIndex: (state.radioTrackIndex + 1) % 3 })),
+  setHonking: (isHonking) => set({ isHonking }),
   setVehicleTelemetry: (speedKmh, handbrakeActive) => set({ speedKmh, handbrakeActive }),
   startMission: (mission) =>
     set({

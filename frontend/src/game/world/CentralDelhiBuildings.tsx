@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RigidBody } from '@react-three/rapier';
+import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
+import { getGlassFacadeTexture, getSandstoneTextures } from '../environment/proceduralTextures';
 import { worldRuntime } from '../systems/worldRuntime';
 
 interface BuildingBlockSpec {
@@ -108,6 +109,8 @@ const SIGNAL_POSITIONS: Array<{ id: string; pos: [number, number, number]; axis:
 export function CentralDelhiBuildings() {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const windowGlow = timeOfDay === 'night' ? 1.45 : timeOfDay === 'dusk' ? 0.65 : 0.08;
+  const buffStone = useMemo(() => getSandstoneTextures('buff', 4, 3), []);
+  const glassTex = useMemo(() => getGlassFacadeTexture(4, 2), []);
 
   const nsLightRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const ewLightRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
@@ -156,7 +159,13 @@ export function CentralDelhiBuildings() {
           <RigidBody type="fixed" colliders="cuboid">
             <mesh castShadow receiveShadow>
               <boxGeometry args={b.size} />
-              <meshStandardMaterial color={b.color} roughness={0.84} />
+              <meshStandardMaterial
+                color={b.color}
+                map={buffStone?.map}
+                bumpMap={buffStone?.bumpMap}
+                bumpScale={0.04}
+                roughness={0.84}
+              />
             </mesh>
           </RigidBody>
 
@@ -166,23 +175,27 @@ export function CentralDelhiBuildings() {
             <meshStandardMaterial color={b.roofColor} roughness={0.8} />
           </mesh>
 
-          {/* Warm illuminated window bands */}
+          {/* Textured architectural window bands */}
           <mesh position={[0, 1.5, b.size[2] / 2 + 0.08]}>
-            <planeGeometry args={[b.size[0] * 0.78, b.size[1] * 0.45]} />
+            <planeGeometry args={[b.size[0] * 0.82, b.size[1] * 0.52]} />
             <meshStandardMaterial
-              color="#ffe5a3"
+              map={glassTex ?? undefined}
+              color="#fff4d6"
               emissive="#ffb84d"
-              emissiveIntensity={windowGlow}
-              roughness={0.35}
+              emissiveIntensity={windowGlow * 0.55}
+              roughness={0.28}
+              metalness={0.35}
             />
           </mesh>
           <mesh position={[0, 1.5, -b.size[2] / 2 - 0.08]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[b.size[0] * 0.78, b.size[1] * 0.45]} />
+            <planeGeometry args={[b.size[0] * 0.82, b.size[1] * 0.52]} />
             <meshStandardMaterial
-              color="#ffe5a3"
+              map={glassTex ?? undefined}
+              color="#fff4d6"
               emissive="#ffb84d"
-              emissiveIntensity={windowGlow}
-              roughness={0.35}
+              emissiveIntensity={windowGlow * 0.55}
+              roughness={0.28}
+              metalness={0.35}
             />
           </mesh>
 
@@ -199,10 +212,13 @@ export function CentralDelhiBuildings() {
       {/* Traffic Signal Poles at Janpath & Rafi Marg Crossings */}
       {SIGNAL_POSITIONS.map((sig, idx) => (
         <group key={sig.id} position={sig.pos}>
-          <mesh position={[0, 2.8, 0]} castShadow>
-            <cylinderGeometry args={[0.12, 0.16, 5.6, 8]} />
-            <meshStandardMaterial color="#2a2e34" roughness={0.55} metalness={0.4} />
-          </mesh>
+          <RigidBody type="fixed" colliders={false}>
+            <CylinderCollider args={[2.8, 0.22]} position={[0, 2.8, 0]} />
+            <mesh position={[0, 2.8, 0]} castShadow>
+              <cylinderGeometry args={[0.12, 0.16, 5.6, 8]} />
+              <meshStandardMaterial color="#2a2e34" roughness={0.55} metalness={0.4} />
+            </mesh>
+          </RigidBody>
           <mesh position={[0, 5.4, 0]}>
             <boxGeometry args={[0.65, 1.4, 0.65]} />
             <meshStandardMaterial color="#181a1f" roughness={0.6} />

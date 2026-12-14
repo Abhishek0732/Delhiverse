@@ -3,11 +3,11 @@ import { useGameStore } from '../../stores/gameStore';
 import { worldRuntime } from '../../game/systems/worldRuntime';
 
 const MAP_WIDTH = 204;
-const MAP_HEIGHT = 156;
+const MAP_HEIGHT = 180;
 const MIN_X = -205;
 const MAX_X = 345; // 550m wide (Delhi Mall to Noida Sector 18)
-const MIN_Z = -190;
-const MAX_Z = 210; // 400m tall
+const MIN_Z = -395;
+const MAX_Z = 210; // 605m tall (Red Fort to Raisina Hill)
 
 function worldToCanvas(wx: number, wz: number): [number, number] {
   const cx = ((wx - MIN_X) / (MAX_X - MIN_X)) * MAP_WIDTH;
@@ -28,7 +28,6 @@ export function Minimap() {
       if (canvas && ctx) {
         ctx.clearRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-        // Background
         ctx.fillStyle = 'rgba(20, 22, 26, 0.9)';
         ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
@@ -43,13 +42,17 @@ export function Minimap() {
         // Roads
         ctx.fillStyle = '#4b5260';
 
-        // Kartavya Path
-        const [kx, kz] = worldToCanvas(-12, -95);
-        ctx.fillRect(kx, kz, 24 * scaleX, 280 * scaleZ);
+        // Kartavya Path + Netaji Subhash Marg North to Red Fort
+        const [kx, kz] = worldToCanvas(-12, -281);
+        ctx.fillRect(kx, kz, 24 * scaleX, 466 * scaleZ);
 
-        // Janpath + East Extension + Yamuna Bridge + Noida Road
-        const [jx, jz] = worldToCanvas(-110, -24);
-        ctx.fillRect(jx, jz, 440 * scaleX, 18 * scaleZ);
+        // Janpath + East Extension + Yamuna Bridge + Noida Road + Janpath Market West
+        const [jx, jz] = worldToCanvas(-174, -24);
+        ctx.fillRect(jx, jz, 504 * scaleX, 18 * scaleZ);
+
+        // Chandni Chowk Bazaar west of Red Fort
+        const [ccx, ccz] = worldToCanvas(-156, -265);
+        ctx.fillRect(ccx, ccz, 144 * scaleX, 18 * scaleZ);
 
         // Rafi Marg + West Extension to Delhi Mall
         const [rx, rz] = worldToCanvas(-166, 56);
@@ -91,7 +94,14 @@ export function Minimap() {
         ctx.lineTo(mxLine, MAP_HEIGHT);
         ctx.stroke();
 
-        // Landmarks: India Gate, Delhi Mall, Noida Towers
+        // Landmarks: Red Fort, Chandni Chowk Market, India Gate, Delhi Mall
+        const [rfx, rfz] = worldToCanvas(-76, -389);
+        ctx.fillStyle = '#a84e38';
+        ctx.fillRect(rfx, rfz, 152 * scaleX, 96 * scaleZ);
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(ccx + 4, ccz - 2, 120 * scaleX, 3);
+
         ctx.fillStyle = '#d5a87a';
         ctx.fillRect(igx - 4, igz - 2.5, 8, 5);
 
@@ -99,22 +109,20 @@ export function Minimap() {
         ctx.fillStyle = '#ec4899';
         ctx.fillRect(mallX, mallZ, 26 * scaleX, 46 * scaleZ);
 
-        // Traffic blips
+        // Parked & moving vehicle blips
         for (const blip of worldRuntime.trafficBlips) {
           if (!blip) continue;
           const [bx, bz] = worldToCanvas(blip.x, blip.z);
-          ctx.fillStyle =
-            blip.kind === 'auto' ? '#22c55e' : blip.kind === 'bus' ? '#ef4444' : '#94a3b8';
-          ctx.beginPath();
-          ctx.arc(bx, bz, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Parked vehicle blip when on foot
-        if (!worldRuntime.isVehicleOccupied) {
-          const [vx, vz] = worldToCanvas(worldRuntime.vehicle.x, worldRuntime.vehicle.z);
-          ctx.fillStyle = '#facc15';
-          ctx.fillRect(vx - 2.5, vz - 2.5, 5, 5);
+          if (blip.parked) {
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(bx - 2.4, bz - 2.4, 4.8, 4.8);
+          } else {
+            ctx.fillStyle =
+              blip.kind === 'auto' ? '#22c55e' : blip.kind === 'bus' ? '#ef4444' : '#94a3b8';
+            ctx.beginPath();
+            ctx.arc(bx, bz, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
 
         // Active mission destination beacon
@@ -160,7 +168,7 @@ export function Minimap() {
   return (
     <div className="hud-minimap-frame">
       <canvas ref={canvasRef} width={MAP_WIDTH} height={MAP_HEIGHT} />
-      <div className="hud-minimap-label">MALL • CENTRAL DELHI • METRO • NOIDA</div>
+      <div className="hud-minimap-label">RED FORT • DELHI • METRO • NOIDA</div>
     </div>
   );
 }

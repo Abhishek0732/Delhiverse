@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { InputManager } from '../systems/InputManager';
+import { resolveObstacleVelocity } from '../physics/obstacleGuard';
 import {
   computeCameraRelativeMovement,
   lerpAngle,
@@ -10,10 +11,10 @@ import {
 } from '../systems/movementMath';
 import { worldRuntime } from '../systems/worldRuntime';
 import { useGameStore } from '../../stores/gameStore';
+import { findNearestEnterableVehicle, VEHICLE_SPECS } from '../vehicles/vehicleCatalog';
 import { HumanCharacter } from './HumanCharacter';
 
 const JUMP_VELOCITY = 8.4;
-const ENTER_VEHICLE_DISTANCE = 4.4;
 
 export function PlayerController() {
   const rigidBodyRef = useRef<RapierRigidBody>(null);
@@ -113,23 +114,29 @@ export function PlayerController() {
     worldRuntime.player.z = pos.z;
     worldRuntime.player.yaw = characterYawRef.current;
 
-    // Check vehicle proximity for enter prompt / interaction
-    const distToCar = Math.hypot(
-      pos.x - worldRuntime.vehicle.x,
-      pos.z - worldRuntime.vehicle.z
-    );
-    const nextPrompt =
-      distToCar <= ENTER_VEHICLE_DISTANCE ? 'Press E to enter Delhi Cruiser' : null;
+    // Check proximity to ANY vehicle in the world (parked or traffic)
+    const nearestVehicle = findNearestEnterableVehicle(worldRuntime.vehicles, pos.x, pos.z);
+    const nextPrompt = nearestVehicle
+      ? `Press E to enter ${VEHICLE_SPECS[nearestVehicle.kind].label}`
+      : null;
     if (nextPrompt !== lastPromptRef.current) {
       lastPromptRef.current = nextPrompt;
       setInteractionPrompt(nextPrompt);
     }
 
-    if (input.interact && distToCar <= ENTER_VEHICLE_DISTANCE) {
+    if (input.interact && nearestVehicle) {
+      nearestVehicle.hiddenWhileDriven = true;
+      worldRuntime.activeVehicleId = nearestVehicle.id;
+      worldRuntime.activeVehicleKind = nearestVehicle.kind;
+      worldRuntime.activeVehiclePaintColor = nearestVehicle.paintColor;
+      worldRuntime.vehicle.x = nearestVehicle.x;
+      worldRuntime.vehicle.y = Math.max(0.2, nearestVehicle.y);
+      worldRuntime.vehicle.z = nearestVehicle.z;
+      worldRuntime.vehicle.yaw = nearestVehicle.yaw;
       worldRuntime.isVehicleOccupied = true;
       lastPromptRef.current = null;
       setInteractionPrompt(null);
-      setMode('driving');
+      setMode('driving', VEHICLE_SPECS[nearestVehicle.kind].label);
       return;
     }
 
@@ -142,11 +149,52 @@ export function PlayerController() {
     const isGrounded = groundHit !== null && currentVel.y <= 0.5;
 
     const move = computeCameraRelativeMovement(input, cameraYawRef.current);
-    moveSpeedRef.current = move.speed;
+    let vx = move.vx;
+    let vz = move.vz;
+
+    // Multi-height forward raycast outside the 0.35m capsule radius so player stops cleanly at any obstacle
+    if (move.speed > 0.1) {
+      const dirX = vx / move.speed;
+      const dirZ = vz / move.speed;
+      const sideX = -dirZ;
+      const sideZ = dirX;
+      const maxCheckDist = Math.max(0.22, move.speed * delta + 0.15);
+
+      let nearestDist = Infinity;
+      let hitNormalX = -dirX;
+      let hitNormalZ = -dirZ;
+
+      for (const lat of [-0.24, 0, 0.24]) {
+        for (const hOffset of [-0.45, 0.25]) {
+          const ray = new rapier.Ray(
+            {
+              x: pos.x + dirX * 0.38 + sideX * lat,
+              y: pos.y + hOffset,
+              z: pos.z + dirZ * 0.38 + sideZ * lat
+            },
+            { x: dirX, y: 0, z: dirZ }
+          );
+          const hit = world.castRayAndGetNormal(ray, maxCheckDist, true);
+          if (hit && hit.timeOfImpact < nearestDist) {
+            nearestDist = hit.timeOfImpact;
+            hitNormalX = hit.normal.x;
+            hitNormalZ = hit.normal.z;
+          }
+        }
+      }
+
+      if (nearestDist < Infinity) {
+        const guarded = resolveObstacleVelocity(vx, vz, hitNormalX, hitNormalZ);
+        vx = guarded.vx;
+        vz = guarded.vz;
+      }
+    }
+
+    moveSpeedRef.current = Math.hypot(vx, vz);
     groundedRef.current = isGrounded;
     const nextVy = input.jump && isGrounded ? JUMP_VELOCITY : currentVel.y;
 
-    body.setLinvel({ x: move.vx, y: nextVy, z: move.vz }, true);
+    body.setLinvel({ x: vx, y: nextVy, z: vz }, true);
 
     const isActivelySprinting = input.sprint && move.speed > 0;
     if (isActivelySprinting !== lastSprintState.current) {
@@ -186,6 +234,7 @@ export function PlayerController() {
     <RigidBody
       ref={rigidBodyRef}
       colliders={false}
+      ccd
       mass={1}
       type="dynamic"
       position={[0, 1.5, 24]}

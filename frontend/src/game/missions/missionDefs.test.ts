@@ -7,11 +7,13 @@ import {
 
 describe('CENTRAL_DELHI_MISSIONS', () => {
   it('validates all defined Central Delhi and NCR missions', () => {
-    expect(CENTRAL_DELHI_MISSIONS.length).toBeGreaterThanOrEqual(6);
+    expect(CENTRAL_DELHI_MISSIONS.length).toBeGreaterThanOrEqual(8);
     const ids = CENTRAL_DELHI_MISSIONS.map((m) => m.id);
     expect(ids).toContain('metro-station-pickup');
     expect(ids).toContain('delhi-mall-dropoff');
     expect(ids).toContain('noida-sector-18-run');
+    expect(ids).toContain('red-fort-heritage');
+    expect(ids).toContain('chandni-chowk-bazaar');
   });
 
   it('selects the next incomplete mission and wraps around', () => {

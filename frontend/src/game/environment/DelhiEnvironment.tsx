@@ -1,4 +1,4 @@
-import { Sky } from '@react-three/drei';
+import { Environment, Lightformer, Sky } from '@react-three/drei';
 import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
 
 interface LightingPreset {
@@ -13,47 +13,51 @@ interface LightingPreset {
   hemiIntensity: number;
   turbidity: number;
   rayleigh: number;
+  envIntensity: number;
 }
 
 const PRESETS: Record<TimeOfDay, LightingPreset> = {
   golden: {
-    bg: '#e8c9a1',
-    fog: '#dfbfa0',
-    fogDensity: 0.0019,
-    sunPos: [95, 34, -80],
-    sunColor: '#ffdcb3',
-    sunIntensity: 2.4,
-    hemiSky: '#ffe8c8',
-    hemiGround: '#7a634c',
-    hemiIntensity: 0.78,
-    turbidity: 9.2,
-    rayleigh: 2.1
+    bg: '#dcc5a7',
+    fog: '#d8be9e',
+    fogDensity: 0.0017,
+    sunPos: [105, 42, -85],
+    sunColor: '#ffe1bd',
+    sunIntensity: 2.6,
+    hemiSky: '#fff0d6',
+    hemiGround: '#6f5a44',
+    hemiIntensity: 0.68,
+    turbidity: 8.5,
+    rayleigh: 1.9,
+    envIntensity: 0.72
   },
   dusk: {
-    bg: '#b97b68',
-    fog: '#8e625c',
-    fogDensity: 0.0024,
-    sunPos: [-95, 11, -60],
-    sunColor: '#ff9d66',
-    sunIntensity: 1.5,
+    bg: '#b57865',
+    fog: '#8b5e58',
+    fogDensity: 0.0022,
+    sunPos: [-100, 14, -60],
+    sunColor: '#ffa26e',
+    sunIntensity: 1.65,
     hemiSky: '#cf877d',
-    hemiGround: '#4a3d42',
-    hemiIntensity: 0.62,
-    turbidity: 12,
-    rayleigh: 3.4
+    hemiGround: '#43383e',
+    hemiIntensity: 0.55,
+    turbidity: 11.5,
+    rayleigh: 3.1,
+    envIntensity: 0.52
   },
   night: {
-    bg: '#141a2b',
-    fog: '#171f33',
-    fogDensity: 0.0028,
+    bg: '#101626',
+    fog: '#141c2f',
+    fogDensity: 0.0026,
     sunPos: [-40, -10, 60],
-    sunColor: '#6f8ec7',
-    sunIntensity: 0.45,
-    hemiSky: '#2e416b',
-    hemiGround: '#1a1b22',
-    hemiIntensity: 0.48,
+    sunColor: '#7797d1',
+    sunIntensity: 0.42,
+    hemiSky: '#2c3f68',
+    hemiGround: '#171920',
+    hemiIntensity: 0.45,
     turbidity: 2,
-    rayleigh: 0.5
+    rayleigh: 0.5,
+    envIntensity: 0.35
   }
 };
 
@@ -72,10 +76,38 @@ export function DelhiEnvironment() {
           sunPosition={p.sunPos}
           turbidity={p.turbidity}
           rayleigh={p.rayleigh}
-          mieCoefficient={0.012}
+          mieCoefficient={0.011}
           mieDirectionalG={0.82}
         />
       )}
+
+      {/* Procedural IBL environment reflections for glass towers, water, and cars */}
+      <Environment resolution={128} environmentIntensity={p.envIntensity}>
+        <Lightformer
+          form="rect"
+          intensity={timeOfDay === 'night' ? 0.6 : 2.2}
+          color={p.sunColor}
+          scale={[40, 12, 1]}
+          position={[0, 18, -30]}
+          target={[0, 0, 0]}
+        />
+        <Lightformer
+          form="ring"
+          intensity={timeOfDay === 'night' ? 0.4 : 1.1}
+          color={p.hemiSky}
+          scale={24}
+          position={[0, 26, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.5}
+          color={p.hemiGround}
+          scale={[50, 50, 1]}
+          position={[0, -12, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        />
+      </Environment>
 
       <hemisphereLight args={[p.hemiSky, p.hemiGround, p.hemiIntensity]} />
 
@@ -87,15 +119,19 @@ export function DelhiEnvironment() {
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
         shadow-camera-near={10}
-        shadow-camera-far={360}
-        shadow-camera-left={-160}
-        shadow-camera-right={160}
-        shadow-camera-top={160}
-        shadow-camera-bottom={-160}
-        shadow-bias={-0.0004}
+        shadow-camera-far={440}
+        shadow-camera-left={-190}
+        shadow-camera-right={190}
+        shadow-camera-top={190}
+        shadow-camera-bottom={-190}
+        shadow-bias={-0.00035}
       />
 
-      <directionalLight position={[-60, 28, 80]} intensity={timeOfDay === 'night' ? 0.25 : 0.42} color="#9ec2ea" />
+      <directionalLight
+        position={[-70, 30, 90]}
+        intensity={timeOfDay === 'night' ? 0.25 : 0.38}
+        color="#9ec2ea"
+      />
     </>
   );
 }

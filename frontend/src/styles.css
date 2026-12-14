@@ -225,8 +225,68 @@ body,
   letter-spacing: 0.1em;
 }
 
+.hud-horn-tag {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde047;
+  letter-spacing: 0.12em;
+}
+
 .hud-action-btn {
   pointer-events: auto;
+}
+
+.hud-mute-btn {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4ece0;
+  border: 1px solid rgba(235, 193, 134, 0.3);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-mute-btn:hover {
+  background: rgba(235, 193, 134, 0.2);
+}
+
+.hud-driving-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hud-radio-card {
+  min-width: 215px;
+  text-align: right;
+  pointer-events: auto;
+}
+
+.hud-radio-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fef3c7;
+  margin-top: 3px;
+}
+
+.hud-radio-next {
+  margin-top: 6px;
+  background: rgba(217, 119, 6, 0.85);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-radio-next:hover {
+  background: #b45309;
 }
 
 .hud-pause-backdrop {

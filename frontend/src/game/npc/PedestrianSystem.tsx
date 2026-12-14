@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { CapsuleCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
 import { HumanCharacter } from '../player/HumanCharacter';
@@ -68,7 +69,9 @@ function createPedestrians(): PedestrianAgent[] {
 
 export function PedestrianSystem() {
   const peds = useMemo(() => createPedestrians(), []);
-  const refs = useRef<Array<THREE.Group | null>>([]);
+  const bodyRefs = useRef<Array<RapierRigidBody | null>>([]);
+  const tempQuat = useMemo(() => new THREE.Quaternion(), []);
+  const yAxis = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const isPaused = useGameStore((s) => s.isPaused);
 
   useFrame((_, rawDelta) => {
@@ -98,10 +101,11 @@ export function PedestrianSystem() {
         yaw = p.dir > 0 ? -p.angle : -p.angle + Math.PI;
       }
 
-      const group = refs.current[i];
-      if (group) {
-        group.position.set(px, 0.89, pz);
-        group.rotation.y = yaw;
+      const body = bodyRefs.current[i];
+      if (body) {
+        body.setNextKinematicTranslation({ x: px, y: 0.89, z: pz });
+        tempQuat.setFromAxisAngle(yAxis, yaw);
+        body.setNextKinematicRotation(tempQuat);
       }
     }
   });
@@ -109,12 +113,16 @@ export function PedestrianSystem() {
   return (
     <group>
       {peds.map((p, idx) => (
-        <group
+        <RigidBody
           key={p.id}
           ref={(el) => {
-            refs.current[idx] = el;
+            bodyRefs.current[idx] = el;
           }}
+          type="kinematicPosition"
+          colliders={false}
+          position={[p.x, 0.89, p.z]}
         >
+          <CapsuleCollider args={[0.5, 0.34]} />
           <HumanCharacter
             shirtColor={p.shirtColor}
             pantsColor={p.pantsColor}
@@ -122,7 +130,7 @@ export function PedestrianSystem() {
             constantSpeed={p.kind === 'promenade' ? p.speed : 1.7}
             phaseOffset={p.phase}
           />
-        </group>
+        </RigidBody>
       ))}
     </group>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
 import { GameEngine } from '../../game/engine/GameEngine';
 import { useGameStore } from '../../stores/gameStore';
 
@@ -45,6 +46,11 @@ export function GameCanvas() {
       <Canvas
         shadows
         dpr={[1, 2]}
+        gl={{
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.02
+        }}
         camera={{ fov: 58, near: 0.1, far: 1200, position: [0, 3.5, 31] }}
       >
         <GameEngine />

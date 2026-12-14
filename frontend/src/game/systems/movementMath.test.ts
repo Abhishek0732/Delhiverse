@@ -45,7 +45,9 @@ describe('lerpAngle', () => {
 });
 
 describe('resolveCentralDelhiDistrict', () => {
-  it('identifies Central Delhi, Metro, Mall, Yamuna Bridge, and Noida zones', () => {
+  it('identifies Central Delhi, Red Fort, Chandni Chowk, Metro, Mall, Yamuna Bridge, and Noida zones', () => {
+    expect(resolveCentralDelhiDistrict(-256, -70).id).toBe('chandni-chowk');
+    expect(resolveCentralDelhiDistrict(-280, 0).id).toBe('red-fort');
     expect(resolveCentralDelhiDistrict(-80, 0).id).toBe('india-gate');
     expect(resolveCentralDelhiDistrict(0, 0).id).toBe('kartavya-path');
     expect(resolveCentralDelhiDistrict(140, 0).id).toBe('central-vista');

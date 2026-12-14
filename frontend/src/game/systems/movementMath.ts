@@ -70,6 +70,12 @@ export function resolveCentralDelhiDistrict(
   id: DistrictId;
   label: string;
 } {
+  if (z <= -195 && x <= -18) {
+    return { id: 'chandni-chowk', label: 'Chandni Chowk Bazaar — Old Delhi' };
+  }
+  if (z <= -195) {
+    return { id: 'red-fort', label: 'Red Fort (Lal Qila) — Old Delhi' };
+  }
   if (x >= 228) {
     return { id: 'noida-sector-18', label: 'Noida Sector 18 & Expressway — NCR' };
   }
@@ -84,6 +90,9 @@ export function resolveCentralDelhiDistrict(
   }
   if (z <= -52) {
     return { id: 'india-gate', label: 'India Gate C-Hexagon — New Delhi' };
+  }
+  if (x <= -112 && z >= -45 && z <= 10) {
+    return { id: 'janpath', label: 'Janpath & Sarojini Flea Market — New Delhi' };
   }
   if (x <= -42 && z >= -45 && z <= 35) {
     return { id: 'janpath', label: 'Janpath Avenue — New Delhi' };

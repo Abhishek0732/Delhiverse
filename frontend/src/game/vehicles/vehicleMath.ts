@@ -6,6 +6,13 @@ export interface VehicleStepInput {
   handbrake: boolean;
 }
 
+export interface VehicleStepOptions {
+  maxForwardSpeed?: number;
+  maxReverseSpeed?: number;
+  accel?: number;
+  turnFactor?: number;
+}
+
 export interface VehicleStepResult {
   forwardSpeed: number;
   yaw: number;
@@ -26,10 +33,15 @@ export function stepArcadeVehicle(
   currentYaw: number,
   currentSteerAngle: number,
   input: VehicleStepInput,
-  dt: number
+  dt: number,
+  options?: VehicleStepOptions
 ): VehicleStepResult {
+  const maxFwd = options?.maxForwardSpeed ?? MAX_FORWARD_SPEED;
+  const maxRev = options?.maxReverseSpeed ?? MAX_REVERSE_SPEED;
+  const accel = options?.accel ?? 18;
+  const turnFactor = options?.turnFactor ?? 2.4;
+
   let speed = currentSpeed;
-  const accel = 18;
   const brakeForce = 30;
   const drag = 4.2;
 
@@ -37,9 +49,9 @@ export function stepArcadeVehicle(
     const sign = Math.sign(speed);
     speed = Math.abs(speed) <= 36 * dt ? 0 : speed - sign * 36 * dt;
   } else if (input.throttle) {
-    speed = Math.min(MAX_FORWARD_SPEED, speed + (speed < 0 ? brakeForce : accel) * dt);
+    speed = Math.min(maxFwd, speed + (speed < 0 ? brakeForce : accel) * dt);
   } else if (input.brakeReverse) {
-    speed = Math.max(MAX_REVERSE_SPEED, speed - (speed > 0 ? brakeForce : accel * 0.75) * dt);
+    speed = Math.max(maxRev, speed - (speed > 0 ? brakeForce : accel * 0.75) * dt);
   } else {
     const sign = Math.sign(speed);
     const drop = drag * dt;
@@ -51,10 +63,10 @@ export function stepArcadeVehicle(
   const steerAngle =
     currentSteerAngle + (targetSteer * maxSteer - currentSteerAngle) * Math.min(1, dt * 10);
 
-  // Turning rate scales with speed so stationary cars don't spin in place
+  // Turning rate scales with speed so stationary vehicles don't spin in place
   const speedFactor = Math.min(1, Math.abs(speed) / 6);
   const directionSign = speed >= 0 ? 1 : -1;
-  const turnRate = steerAngle * 2.4 * speedFactor * directionSign;
+  const turnRate = steerAngle * turnFactor * speedFactor * directionSign;
   const yaw = currentYaw + turnRate * dt;
 
   const forwardX = -Math.sin(yaw);
@@ -76,12 +88,12 @@ export function computeVehicleExitPosition(
   vehicleX: number,
   vehicleY: number,
   vehicleZ: number,
-  yaw: number
+  yaw: number,
+  sideDistance = 2.5
 ): { x: number; y: number; z: number } {
-  // Left side perpendicular to forward (-sin(yaw), -cos(yaw)) is (-cos(yaw), sin(yaw))
   return {
-    x: vehicleX - Math.cos(yaw) * 2.5,
+    x: vehicleX - Math.cos(yaw) * sideDistance,
     y: Math.max(1.25, vehicleY + 0.4),
-    z: vehicleZ + Math.sin(yaw) * 2.5
+    z: vehicleZ + Math.sin(yaw) * sideDistance
   };
 }

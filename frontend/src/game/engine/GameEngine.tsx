@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore } from '../../stores/gameStore';
 import { DelhiEnvironment } from '../environment/DelhiEnvironment';
 import { MissionManager } from '../missions/MissionManager';
+import { MarketCrowdSystem } from '../npc/MarketCrowdSystem';
 import { PedestrianSystem } from '../npc/PedestrianSystem';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PlayerController } from '../player/PlayerController';
@@ -31,6 +32,7 @@ export function GameEngine() {
         <PlayerVehicle />
         <TrafficSystem />
         <PedestrianSystem />
+        <MarketCrowdSystem />
         <MissionManager />
       </PhysicsWorld>
     </>

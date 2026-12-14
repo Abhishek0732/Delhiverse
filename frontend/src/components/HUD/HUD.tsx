@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { audioManager } from '../../game/audio/AudioManager';
+import { CAR_RADIO_TRACKS } from '../../game/audio/musicTracks';
 import { selectNextMission } from '../../game/missions/missionDefs';
 import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
 import { Minimap } from '../Map/Minimap';
@@ -13,13 +15,18 @@ export function HUD() {
   const isPaused = useGameStore((s) => s.isPaused);
   const isPointerLocked = useGameStore((s) => s.isPointerLocked);
   const mode = useGameStore((s) => s.mode);
+  const activeVehicleLabel = useGameStore((s) => s.activeVehicleLabel);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const districtLabel = useGameStore((s) => s.districtLabel);
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
   const fps = useGameStore((s) => s.fps);
   const isSprinting = useGameStore((s) => s.isSprinting);
+  const isMuted = useGameStore((s) => s.isMuted);
+  const isAudioBlocked = useGameStore((s) => s.isAudioBlocked);
+  const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const speedKmh = useGameStore((s) => s.speedKmh);
   const handbrakeActive = useGameStore((s) => s.handbrakeActive);
+  const isHonking = useGameStore((s) => s.isHonking);
   const wallet = useGameStore((s) => s.wallet);
   const xp = useGameStore((s) => s.xp);
   const discoveredLocations = useGameStore((s) => s.discoveredLocations);
@@ -27,8 +34,12 @@ export function HUD() {
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const missionBanner = useGameStore((s) => s.missionBanner);
   const setPaused = useGameStore((s) => s.setPaused);
+  const toggleMuted = useGameStore((s) => s.toggleMuted);
+  const nextRadioTrack = useGameStore((s) => s.nextRadioTrack);
   const startMission = useGameStore((s) => s.startMission);
   const clearMissionBanner = useGameStore((s) => s.clearMissionBanner);
+
+  const currentTrack = CAR_RADIO_TRACKS[radioTrackIndex % CAR_RADIO_TRACKS.length];
 
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
 
@@ -91,10 +102,22 @@ export function HUD() {
         <div className="hud-card hud-stats">
           <span className="hud-wallet">₹ {wallet}</span>
           <span>{xp} XP</span>
-          <span>Areas {discoveredLocations.length}/8</span>
+          <span>Areas {discoveredLocations.length}/10</span>
           <span>{fps} FPS</span>
+          <button
+            type="button"
+            className="hud-mute-btn"
+            onClick={toggleMuted}
+            title="Toggle Music & Audio [U]"
+          >
+            {isMuted ? 'MUTED [U]' : 'MUSIC ON [U]'}
+          </button>
           <span className="hud-badge">
-            {mode === 'driving' ? 'DRIVING' : isSprinting ? 'SPRINT' : 'ON FOOT'}
+            {mode === 'driving'
+              ? activeVehicleLabel.toUpperCase()
+              : isSprinting
+                ? 'SPRINT'
+                : 'ON FOOT'}
           </span>
         </div>
       </div>
@@ -129,10 +152,16 @@ export function HUD() {
                 <strong>Space</strong> Handbrake
               </span>
               <span>
-                <strong>E</strong> Exit Car
+                <strong>H</strong> Horn
+              </span>
+              <span>
+                <strong>E</strong> Exit Vehicle
               </span>
               <span>
                 <strong>R</strong> Reset
+              </span>
+              <span>
+                <strong>N</strong> Next Song
               </span>
               <span>
                 <strong>T</strong> Time
@@ -150,7 +179,7 @@ export function HUD() {
                 <strong>Space</strong> Jump
               </span>
               <span>
-                <strong>E</strong> Enter Car
+                <strong>E</strong> Enter Any Vehicle
               </span>
               <span>
                 <strong>T</strong> Time
@@ -158,16 +187,42 @@ export function HUD() {
               <span>
                 <strong>M</strong> Mission
               </span>
+              <span>
+                <strong>U</strong> Music
+              </span>
             </>
           )}
         </div>
 
         <div className="hud-right-stack">
           {mode === 'driving' ? (
-            <div className="hud-card hud-speedometer">
-              <div className="hud-speed-value">{speedKmh}</div>
-              <div className="hud-speed-unit">KM/H</div>
-              {handbrakeActive && <div className="hud-brake-tag">BRAKE</div>}
+            <div className="hud-driving-cluster">
+              <div
+                className="hud-card hud-radio-card"
+                onClick={() => audioManager.unlock()}
+              >
+                <div className="hud-eyebrow">CAR FM • {currentTrack.station}</div>
+                <div className="hud-radio-title">
+                  {isMuted
+                    ? 'Radio Muted'
+                    : isAudioBlocked
+                      ? 'Click here to play song'
+                      : `♪ ${currentTrack.title}`}
+                </div>
+                <button
+                  type="button"
+                  className="hud-radio-next"
+                  onClick={() => nextRadioTrack()}
+                >
+                  Next Track [N]
+                </button>
+              </div>
+              <div className="hud-card hud-speedometer">
+                <div className="hud-speed-value">{speedKmh}</div>
+                <div className="hud-speed-unit">KM/H</div>
+                {handbrakeActive && <div className="hud-brake-tag">BRAKE</div>}
+                {isHonking && <div className="hud-horn-tag">HONK ♪</div>}
+              </div>
             </div>
           ) : (
             !activeMission && (
@@ -189,8 +244,8 @@ export function HUD() {
           <div className="hud-pause-modal">
             <h2>DelhiVerse Paused</h2>
             <p>
-              Explore Kartavya Path, India Gate, Delhi Mall, Metro Station, and Noida Sector 18.
-              Completed {completedMissionIds.length} mission(s).
+              Explore Kartavya Path, India Gate, Red Fort, Delhi Mall, Metro Station, and Noida
+              Sector 18. Completed {completedMissionIds.length} mission(s).
             </p>
             <button type="button" className="hud-button" onClick={() => setPaused(false)}>
               Resume

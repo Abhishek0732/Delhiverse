@@ -117,20 +117,6 @@ export function MetroStationView() {
             </mesh>
           </group>
         ))}
-
-        {/* Parked Auto-Rickshaws waiting outside the Metro gate */}
-        {[-12, -8, 10].map((z) => (
-          <group key={z} position={[-13.5, 0, z]} rotation={[0, Math.PI / 2, 0]}>
-            <mesh position={[0, 0.72, 0]} castShadow>
-              <boxGeometry args={[1.3, 0.85, 2.2]} />
-              <meshStandardMaterial color="#15803d" roughness={0.55} />
-            </mesh>
-            <mesh position={[0, 1.35, 0.12]} castShadow>
-              <boxGeometry args={[1.24, 0.52, 1.85]} />
-              <meshStandardMaterial color="#facc15" roughness={0.65} />
-            </mesh>
-          </group>
-        ))}
       </group>
 
       {/* Northbound Blue Line Metro Train */}

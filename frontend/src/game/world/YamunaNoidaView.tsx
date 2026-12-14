@@ -1,5 +1,11 @@
+import { useMemo } from 'react';
 import { RigidBody } from '@react-three/rapier';
 import { useGameStore } from '../../stores/gameStore';
+import {
+  getAsphaltTextures,
+  getGlassFacadeTexture,
+  getWaterBumpTexture
+} from '../environment/proceduralTextures';
 
 interface TowerSpec {
   id: string;
@@ -61,15 +67,26 @@ export function YamunaNoidaView() {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const glow = timeOfDay === 'night' ? 2.0 : timeOfDay === 'dusk' ? 1.2 : 0.45;
 
+  const glassTex = useMemo(() => getGlassFacadeTexture(3, 6), []);
+  const waterBump = useMemo(() => getWaterBumpTexture(6, 24), []);
+  const asphalt = useMemo(() => getAsphaltTextures(3, 24), []);
+  const asphaltCross = useMemo(() => getAsphaltTextures(12, 3), []);
+
   return (
     <group>
       {/* Yamuna Riverbed & Water Plane (x from 166 to 226) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[196, 0.015, 0]} receiveShadow>
         <planeGeometry args={[60, 620]} />
-        <meshStandardMaterial color="#2f6275" roughness={0.18} metalness={0.45} />
+        <meshStandardMaterial
+          color="#2c5e70"
+          bumpMap={waterBump ?? undefined}
+          bumpScale={0.05}
+          roughness={0.14}
+          metalness={0.52}
+        />
       </mesh>
 
-      {/* Riverbank Stone Embankments */}
+      {/* Riverbank Stone Embankments with Colliders */}
       {[166, 226].map((x) => (
         <mesh key={x} position={[x, 0.45, 0]} receiveShadow>
           <boxGeometry args={[2.2, 0.9, 620]} />
@@ -81,14 +98,20 @@ export function YamunaNoidaView() {
       <group position={[196, 0, -15]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]} receiveShadow>
           <planeGeometry args={[64, 18]} />
-          <meshStandardMaterial color="#373a40" roughness={0.85} />
+          <meshStandardMaterial
+            color="#383c42"
+            map={asphaltCross?.map}
+            bumpMap={asphaltCross?.bumpMap}
+            bumpScale={0.03}
+            roughness={0.85}
+          />
         </mesh>
 
-        {/* Bridge Safety Side Barriers (solid colliders so cars stay on bridge) */}
+        {/* Bridge Safety Side Barriers (solid colliders) */}
         {[-9.3, 9.3].map((z) => (
           <RigidBody key={z} type="fixed" colliders="cuboid">
-            <mesh position={[0, 0.7, z]} castShadow>
-              <boxGeometry args={[64, 1.4, 0.6]} />
+            <mesh position={[0, 0.75, z]} castShadow>
+              <boxGeometry args={[64, 1.5, 0.8]} />
               <meshStandardMaterial color="#cbd5e1" roughness={0.7} />
             </mesh>
           </RigidBody>
@@ -126,18 +149,36 @@ export function YamunaNoidaView() {
       {/* Noida Sector 18 Expressway & Roads */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[275, 0.022, -5]} receiveShadow>
         <planeGeometry args={[20, 326]} />
-        <meshStandardMaterial color="#373a40" roughness={0.88} />
+        <meshStandardMaterial
+          color="#383c42"
+          map={asphalt?.map}
+          bumpMap={asphalt?.bumpMap}
+          bumpScale={0.03}
+          roughness={0.86}
+        />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[278, 0.023, -15]} receiveShadow>
         <planeGeometry args={[106, 18]} />
-        <meshStandardMaterial color="#373a40" roughness={0.88} />
+        <meshStandardMaterial
+          color="#383c42"
+          map={asphaltCross?.map}
+          bumpMap={asphaltCross?.bumpMap}
+          bumpScale={0.03}
+          roughness={0.86}
+        />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[278, 0.023, 65]} receiveShadow>
         <planeGeometry args={[92, 16]} />
-        <meshStandardMaterial color="#373a40" roughness={0.88} />
+        <meshStandardMaterial
+          color="#383c42"
+          map={asphaltCross?.map}
+          bumpMap={asphaltCross?.bumpMap}
+          bumpScale={0.03}
+          roughness={0.86}
+        />
       </mesh>
 
-      {/* Noida High-Rise Skyline & Tech Towers */}
+      {/* Noida High-Rise Skyline & Tech Towers with Curtain-Wall Glass */}
       {NOIDA_TOWERS.map((tower) => (
         <group key={tower.id} position={tower.pos}>
           <RigidBody type="fixed" colliders="cuboid">
@@ -145,15 +186,16 @@ export function YamunaNoidaView() {
               <boxGeometry args={tower.size} />
               <meshStandardMaterial
                 color={tower.color}
-                roughness={0.28}
-                metalness={0.55}
+                map={glassTex ?? undefined}
+                roughness={0.22}
+                metalness={0.62}
               />
             </mesh>
           </RigidBody>
 
-          {/* Glowing vertical accent strip / LED crown */}
+          {/* Glowing vertical accent crown */}
           <mesh position={[0, tower.size[1] / 2 + 0.6, 0]}>
-            <boxGeometry args={[tower.size[0] * 0.85, 1.2, tower.size[2] * 0.85]} />
+            <boxGeometry args={[tower.size[0] * 0.86, 1.2, tower.size[2] * 0.86]} />
             <meshStandardMaterial
               color={tower.accent}
               emissive={tower.accent}
@@ -163,13 +205,14 @@ export function YamunaNoidaView() {
 
           {/* Illuminated glass curtain band facing west toward Delhi */}
           <mesh position={[-tower.size[0] / 2 - 0.08, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
-            <planeGeometry args={[tower.size[2] * 0.78, tower.size[1] * 0.82]} />
+            <planeGeometry args={[tower.size[2] * 0.84, tower.size[1] * 0.88]} />
             <meshStandardMaterial
+              map={glassTex ?? undefined}
               color="#bae6fd"
               emissive={tower.accent}
-              emissiveIntensity={glow * 0.45}
-              roughness={0.2}
-              metalness={0.5}
+              emissiveIntensity={glow * 0.38}
+              roughness={0.18}
+              metalness={0.55}
             />
           </mesh>
         </group>
