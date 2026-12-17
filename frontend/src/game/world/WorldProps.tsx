@@ -1,0 +1,195 @@
+import { useEffect, useMemo } from 'react';
+import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
+import * as THREE from 'three';
+
+/**
+ * Shared geometries and materials for repeated Kartavya Path trees, streetlamps,
+ * sandstone benches, and road curbs so draw-buffer allocations stay constant as the map grows.
+ */
+export function TreeRow({ positions }: { positions: Array<[number, number, number]> }) {
+  const shared = useMemo(
+    () => ({
+      trunkGeo: new THREE.CylinderGeometry(0.24, 0.44, 4.4, 8),
+      canopyMainGeo: new THREE.IcosahedronGeometry(2.3, 1),
+      canopyLeftGeo: new THREE.IcosahedronGeometry(1.55, 1),
+      canopyRightGeo: new THREE.IcosahedronGeometry(1.65, 1),
+      canopyTopGeo: new THREE.IcosahedronGeometry(1.5, 1),
+      trunkMat: new THREE.MeshStandardMaterial({ color: '#594030', roughness: 0.92 }),
+      canopyMatA: new THREE.MeshStandardMaterial({ color: '#396935', roughness: 0.88 }),
+      canopyMatB: new THREE.MeshStandardMaterial({ color: '#44743c', roughness: 0.88 }),
+      canopyMatLight: new THREE.MeshStandardMaterial({ color: '#4f8546', roughness: 0.88 }),
+      canopyMatDark: new THREE.MeshStandardMaterial({ color: '#346131', roughness: 0.88 })
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      shared.trunkGeo.dispose();
+      shared.canopyMainGeo.dispose();
+      shared.canopyLeftGeo.dispose();
+      shared.canopyRightGeo.dispose();
+      shared.canopyTopGeo.dispose();
+      shared.trunkMat.dispose();
+      shared.canopyMatA.dispose();
+      shared.canopyMatB.dispose();
+      shared.canopyMatLight.dispose();
+      shared.canopyMatDark.dispose();
+    };
+  }, [shared]);
+
+  return (
+    <group>
+      {positions.map(([x, y, z], index) => (
+        <group key={index} position={[x, y, z]}>
+          <RigidBody type="fixed" colliders={false}>
+            <CylinderCollider args={[2.2, 0.45]} position={[0, 2.2, 0]} />
+            <mesh
+              position={[0, 2.2, 0]}
+              geometry={shared.trunkGeo}
+              material={shared.trunkMat}
+              castShadow
+            />
+          </RigidBody>
+          <mesh
+            position={[0, 5.2, 0]}
+            geometry={shared.canopyMainGeo}
+            material={index % 2 === 0 ? shared.canopyMatA : shared.canopyMatB}
+            castShadow
+          />
+          <mesh
+            position={[-1.2, 4.8, 0.7]}
+            geometry={shared.canopyLeftGeo}
+            material={shared.canopyMatLight}
+            castShadow
+          />
+          <mesh
+            position={[1.1, 4.9, -0.6]}
+            geometry={shared.canopyRightGeo}
+            material={shared.canopyMatDark}
+            castShadow
+          />
+          <mesh
+            position={[0.2, 6.4, 0.2]}
+            geometry={shared.canopyTopGeo}
+            material={shared.canopyMatLight}
+            castShadow
+          />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export function StreetLampRow({
+  positions,
+  lampIntensity
+}: {
+  positions: Array<[number, number, number]>;
+  lampIntensity: number;
+}) {
+  const shared = useMemo(
+    () => ({
+      poleGeo: new THREE.CylinderGeometry(0.1, 0.18, 6.4, 8),
+      bulbGeo: new THREE.SphereGeometry(0.32, 10, 10),
+      poleMat: new THREE.MeshStandardMaterial({ color: '#272d2f', metalness: 0.55, roughness: 0.45 })
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      shared.poleGeo.dispose();
+      shared.bulbGeo.dispose();
+      shared.poleMat.dispose();
+    };
+  }, [shared]);
+
+  return (
+    <group>
+      {positions.map(([x, y, z], index) => (
+        <group key={index} position={[x, y, z]}>
+          <RigidBody type="fixed" colliders={false}>
+            <CylinderCollider args={[3.2, 0.22]} position={[0, 3.2, 0]} />
+            <mesh
+              position={[0, 3.2, 0]}
+              geometry={shared.poleGeo}
+              material={shared.poleMat}
+              castShadow
+            />
+          </RigidBody>
+          <mesh position={[0, 6.6, 0]} geometry={shared.bulbGeo}>
+            <meshStandardMaterial
+              color="#fff3cf"
+              emissive="#ffd080"
+              emissiveIntensity={lampIntensity}
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export function PromenadeBenchRow({
+  benches
+}: {
+  benches: Array<{ pos: [number, number, number]; rotY: number }>;
+}) {
+  const shared = useMemo(
+    () => ({
+      seatGeo: new THREE.BoxGeometry(2.2, 0.14, 0.62),
+      backGeo: new THREE.BoxGeometry(2.2, 0.48, 0.1),
+      legGeo: new THREE.BoxGeometry(0.24, 0.42, 0.56),
+      woodMat: new THREE.MeshStandardMaterial({ color: '#8b5a3c', roughness: 0.78 }),
+      stoneMat: new THREE.MeshStandardMaterial({ color: '#a85f44', roughness: 0.85 })
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      shared.seatGeo.dispose();
+      shared.backGeo.dispose();
+      shared.legGeo.dispose();
+      shared.woodMat.dispose();
+      shared.stoneMat.dispose();
+    };
+  }, [shared]);
+
+  return (
+    <group>
+      {benches.map((b, idx) => (
+        <group key={idx} position={b.pos} rotation={[0, b.rotY, 0]}>
+          <RigidBody type="fixed" colliders={false}>
+            <CuboidCollider args={[1.1, 0.45, 0.35]} position={[0, 0.45, 0]} />
+            <mesh position={[0, 0.45, 0]} geometry={shared.seatGeo} material={shared.woodMat} castShadow />
+            <mesh position={[0, 0.74, -0.26]} geometry={shared.backGeo} material={shared.woodMat} castShadow />
+            <mesh position={[-0.85, 0.21, 0]} geometry={shared.legGeo} material={shared.stoneMat} castShadow />
+            <mesh position={[0.85, 0.21, 0]} geometry={shared.legGeo} material={shared.stoneMat} castShadow />
+          </RigidBody>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export function KartavyaCurbBorders() {
+  const segments: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [
+    { pos: [-12.15, 0.09, 25], size: [0.35, 0.18, 60] },
+    { pos: [12.15, 0.09, 25], size: [0.35, 0.18, 60] },
+    { pos: [-12.15, 0.09, 107], size: [0.35, 0.18, 64] },
+    { pos: [12.15, 0.09, 107], size: [0.35, 0.18, 64] }
+  ];
+
+  return (
+    <group>
+      {segments.map((seg, idx) => (
+        <mesh key={idx} position={seg.pos} receiveShadow>
+          <boxGeometry args={seg.size} />
+          <meshStandardMaterial color="#b8987a" roughness={0.86} />
+        </mesh>
+      ))}
+    </group>
+  );
+}

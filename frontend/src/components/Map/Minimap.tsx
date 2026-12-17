@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { useGameStore } from '../../stores/gameStore';
 import { worldRuntime } from '../../game/systems/worldRuntime';
+import { findRoadRoute } from '../../game/world/roadGraph';
+import {
+  INDIA_GATE_ROUNDABOUT,
+  ROAD_SEGMENTS,
+  WORLD_BOUNDS
+} from '../../game/world/worldData';
+import { useGameStore } from '../../stores/gameStore';
 
 const MAP_WIDTH = 204;
 const MAP_HEIGHT = 180;
-const MIN_X = -205;
-const MAX_X = 345; // 550m wide (Delhi Mall to Noida Sector 18)
-const MIN_Z = -395;
-const MAX_Z = 210; // 605m tall (Red Fort to Raisina Hill)
+const { minX: MIN_X, maxX: MAX_X, minZ: MIN_Z, maxZ: MAX_Z } = WORLD_BOUNDS;
 
 function worldToCanvas(wx: number, wz: number): [number, number] {
   const cx = ((wx - MIN_X) / (MAX_X - MIN_X)) * MAP_WIDTH;
@@ -39,50 +42,38 @@ export function Minimap() {
         ctx.fillStyle = '#244e61';
         ctx.fillRect(ryx, ryz, 60 * scaleX, (MAX_Z - MIN_Z) * scaleZ);
 
-        // Roads
+        // Roads rendered from canonical worldData ROAD_SEGMENTS
         ctx.fillStyle = '#4b5260';
+        for (const road of ROAD_SEGMENTS) {
+          const [rx, rz] = worldToCanvas(road.x - road.width / 2, road.z - road.length / 2);
+          ctx.fillRect(rx, rz, road.width * scaleX, road.length * scaleZ);
+        }
 
-        // Kartavya Path + Netaji Subhash Marg North to Red Fort
-        const [kx, kz] = worldToCanvas(-12, -281);
-        ctx.fillRect(kx, kz, 24 * scaleX, 466 * scaleZ);
-
-        // Janpath + East Extension + Yamuna Bridge + Noida Road + Janpath Market West
-        const [jx, jz] = worldToCanvas(-174, -24);
-        ctx.fillRect(jx, jz, 504 * scaleX, 18 * scaleZ);
-
-        // Chandni Chowk Bazaar west of Red Fort
-        const [ccx, ccz] = worldToCanvas(-156, -265);
-        ctx.fillRect(ccx, ccz, 144 * scaleX, 18 * scaleZ);
-
-        // Rafi Marg + West Extension to Delhi Mall
-        const [rx, rz] = worldToCanvas(-166, 56);
-        ctx.fillRect(rx, rz, 282 * scaleX, 18 * scaleZ);
-
-        // Outer avenues & rings
-        const [wx, wz] = worldToCanvas(-108, -165);
-        ctx.fillRect(wx, wz, 18 * scaleX, 326 * scaleZ);
-        const [ex, ez] = worldToCanvas(90, -165);
-        ctx.fillRect(ex, ez, 18 * scaleX, 326 * scaleZ);
-        const [nx, nz] = worldToCanvas(-108, -165);
-        ctx.fillRect(nx, nz, 216 * scaleX, 18 * scaleZ);
-        const [sx, sz] = worldToCanvas(-108, 140);
-        ctx.fillRect(sx, sz, 216 * scaleX, 18 * scaleZ);
-
-        // Noida Expressway & Sector 18 link
-        const [nox, noz] = worldToCanvas(265, -168);
-        ctx.fillRect(nox, noz, 20 * scaleX, 326 * scaleZ);
-        const [nsx, nsz] = worldToCanvas(232, 57);
-        ctx.fillRect(nsx, nsz, 92 * scaleX, 16 * scaleZ);
-
-        // India Gate Roundabout
-        const [igx, igz] = worldToCanvas(0, -95);
+        // India Gate Roundabout from canonical worldData
+        const [igx, igz] = worldToCanvas(INDIA_GATE_ROUNDABOUT.x, INDIA_GATE_ROUNDABOUT.z);
         ctx.beginPath();
-        ctx.ellipse(igx, igz, 54 * scaleX, 54 * scaleZ, 0, 0, Math.PI * 2);
+        ctx.ellipse(
+          igx,
+          igz,
+          INDIA_GATE_ROUNDABOUT.outerRadius * scaleX,
+          INDIA_GATE_ROUNDABOUT.outerRadius * scaleZ,
+          0,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
 
         ctx.fillStyle = '#3d6b3c';
         ctx.beginPath();
-        ctx.ellipse(igx, igz, 35 * scaleX, 35 * scaleZ, 0, 0, Math.PI * 2);
+        ctx.ellipse(
+          igx,
+          igz,
+          INDIA_GATE_ROUNDABOUT.innerGrassRadius * scaleX,
+          INDIA_GATE_ROUNDABOUT.innerGrassRadius * scaleZ,
+          0,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
 
         // Metro viaduct line
@@ -94,11 +85,12 @@ export function Minimap() {
         ctx.lineTo(mxLine, MAP_HEIGHT);
         ctx.stroke();
 
-        // Landmarks: Red Fort, Chandni Chowk Market, India Gate, Delhi Mall
+        // Landmarks: Red Fort, Chandni Chowk Market, India Gate, Delhi Mall, Raisina Secretariat
         const [rfx, rfz] = worldToCanvas(-76, -389);
         ctx.fillStyle = '#a84e38';
         ctx.fillRect(rfx, rfz, 152 * scaleX, 96 * scaleZ);
 
+        const [ccx, ccz] = worldToCanvas(-156, -265);
         ctx.fillStyle = '#f59e0b';
         ctx.fillRect(ccx + 4, ccz - 2, 120 * scaleX, 3);
 
@@ -108,6 +100,34 @@ export function Minimap() {
         const [mallX, mallZ] = worldToCanvas(-184, 42);
         ctx.fillStyle = '#ec4899';
         ctx.fillRect(mallX, mallZ, 26 * scaleX, 46 * scaleZ);
+
+        const [secX, secZ] = worldToCanvas(-85, 170);
+        ctx.fillStyle = '#c9976c';
+        ctx.fillRect(secX, secZ, 170 * scaleX, 28 * scaleZ);
+
+        // Road-graph route guidance to active mission
+        if (activeMission) {
+          const route = findRoadRoute(
+            worldRuntime.player.x,
+            worldRuntime.player.z,
+            activeMission.targetPos[0],
+            activeMission.targetPos[2]
+          );
+          if (route.length >= 2) {
+            ctx.save();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            route.forEach(([wx, wz], idx) => {
+              const [cx, cy] = worldToCanvas(wx, wz);
+              if (idx === 0) ctx.moveTo(cx, cy);
+              else ctx.lineTo(cx, cy);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
 
         // Parked & moving vehicle blips
         for (const blip of worldRuntime.trafficBlips) {

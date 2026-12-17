@@ -11,6 +11,7 @@ import {
   resolveCentralDelhiDistrict
 } from '../systems/movementMath';
 import { worldRuntime } from '../systems/worldRuntime';
+import { clampToWorldBounds, PLAYER_SPAWN } from '../world/worldData';
 import { useGameStore } from '../../stores/gameStore';
 import { findNearestEnterableVehicle, VEHICLE_SPECS } from '../vehicles/vehicleCatalog';
 import { HumanCharacter } from './HumanCharacter';
@@ -145,11 +146,19 @@ export function PlayerController() {
     const input = gameInput.getSnapshot();
     let pos = body.translation();
 
-    // Prevent falling forever if the player ever clips below the world plane
-    if (pos.y < -5) {
+    // Prevent falling forever or leaving the playable NCR world boundary
+    const bounded = clampToWorldBounds(pos.x, pos.z, 4);
+    if (pos.y < -5 || bounded.clamped) {
       const safe = worldRuntime.lastSafePlayerPos;
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      body.setTranslation({ x: safe.x, y: Math.max(1.5, safe.y + 0.5), z: safe.z }, true);
+      if (pos.y < -5) {
+        body.setTranslation(
+          { x: safe.x || PLAYER_SPAWN.x, y: Math.max(1.5, safe.y + 0.5), z: safe.z || PLAYER_SPAWN.z },
+          true
+        );
+      } else {
+        body.setTranslation({ x: bounded.x, y: pos.y, z: bounded.z }, true);
+      }
       pos = body.translation();
     }
 

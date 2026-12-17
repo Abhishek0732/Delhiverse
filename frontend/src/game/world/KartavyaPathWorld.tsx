@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import { useGameStore } from '../../stores/gameStore';
 import {
@@ -8,12 +9,30 @@ import {
   getSandstoneTextures,
   getWaterBumpTexture
 } from '../environment/proceduralTextures';
+import { worldRuntime } from '../systems/worldRuntime';
 import { CentralDelhiBuildings } from './CentralDelhiBuildings';
 import { DelhiMallView } from './DelhiMallView';
 import { DelhiMarketsView } from './DelhiMarketsView';
 import { IndiaGateLandmark } from './IndiaGateLandmark';
 import { MetroStationView } from './MetroStationView';
 import { RedFortView } from './RedFortView';
+import {
+  GANTRY_SIGNS,
+  getLampPositions,
+  getPromenadeBenchPositions,
+  getTreePositions,
+  INDIA_GATE_ROUNDABOUT,
+  OUTER_DISTRICT_ZONES,
+  ROAD_SEGMENTS,
+  ZEBRA_CROSSINGS
+} from './worldData';
+import {
+  KartavyaCurbBorders,
+  PromenadeBenchRow,
+  StreetLampRow,
+  TreeRow
+} from './WorldProps';
+import { resolveLoadedDistrictZones, setsEqual } from './worldStreaming';
 import { YamunaNoidaView } from './YamunaNoidaView';
 
 interface GantrySignProps {
@@ -58,9 +77,13 @@ function RoadGantrySign({ position, rotationY = 0, title, subtitle }: GantrySign
  * Central Delhi (Kartavya Path, India Gate, Janpath, Rafi Marg, Raisina Hill),
  * Old Delhi (Red Fort / Lal Qila), West Corridor (Delhi Mall Plaza),
  * East Corridor (Delhi Metro Station), and Yamuna Cable-Stayed Bridge into Noida.
+ *
+ * Static road/prop geometry comes from `worldData.ts`, repeated props share geometries
+ * via `WorldProps.tsx`, and distant districts stream in/out via `worldStreaming.ts`.
  */
 export function KartavyaPathWorld() {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const screen = useGameStore((s) => s.screen);
   const lampIntensity = timeOfDay === 'night' ? 2.8 : timeOfDay === 'dusk' ? 1.9 : 0.9;
 
   const asphaltLong = useMemo(() => getAsphaltTextures(4, 34), []);
@@ -71,51 +94,54 @@ export function KartavyaPathWorld() {
   const grassTex = useMemo(() => getGrassTextures(5, 16), []);
   const waterBump = useMemo(() => getWaterBumpTexture(3, 14), []);
 
-  const treePositions = useMemo(() => {
-    const positions: Array<[number, number, number]> = [];
-    for (let z = -55; z <= 135; z += 18) {
-      if ((z > -28 && z < -2) || (z > 52 && z < 78)) continue;
-      positions.push([-21, 0, z], [21, 0, z], [-44, 0, z], [44, 0, z]);
-    }
-    // Trees flanking Netaji Subhash Marg toward Red Fort (leave Chandni Chowk junction open on west)
-    for (let z = -255; z <= -175; z += 22) {
-      if (z !== -255) {
-        positions.push([-19, 0, z]);
-      }
-      positions.push([19, 0, z]);
-    }
-    return positions;
-  }, []);
+  const treePositions = useMemo(() => getTreePositions(), []);
+  const lampPositions = useMemo(() => getLampPositions(), []);
+  const benchPositions = useMemo(() => getPromenadeBenchPositions(), []);
 
-  const lampPositions = useMemo(() => {
-    const positions: Array<[number, number, number]> = [];
-    for (let z = -50; z <= 135; z += 22) {
-      if ((z > -28 && z < -2) || (z > 52 && z < 78)) continue;
-      positions.push([-13.2, 0, z], [13.2, 0, z]);
-    }
-    for (let z = -255; z <= -175; z += 26) {
-      positions.push([-13.2, 0, z], [13.2, 0, z]);
-    }
-    return positions;
-  }, []);
+  // Distance-based outer district streaming with hysteresis
+  const [loadedZones, setLoadedZones] = useState<Set<string>>(() =>
+    resolveLoadedDistrictZones(0, 24, new Set(), OUTER_DISTRICT_ZONES)
+  );
+  const loadedZonesRef = useRef(loadedZones);
+  const streamCheckElapsed = useRef(0);
 
-  const zebraCrossings = useMemo(
-    () => [
-      { pos: [0, 0.032, -26.5] as [number, number, number], rotY: 0 },
-      { pos: [0, 0.032, -3.5] as [number, number, number], rotY: 0 },
-      { pos: [0, 0.032, 53.5] as [number, number, number], rotY: 0 },
-      { pos: [0, 0.032, 76.5] as [number, number, number], rotY: 0 },
-      { pos: [-14, 0.032, -15] as [number, number, number], rotY: Math.PI / 2 },
-      { pos: [14, 0.032, -15] as [number, number, number], rotY: Math.PI / 2 },
-      { pos: [-14, 0.032, 65] as [number, number, number], rotY: Math.PI / 2 },
-      { pos: [14, 0.032, 65] as [number, number, number], rotY: Math.PI / 2 }
-    ],
+  useFrame((_, rawDelta) => {
+    if (screen !== 'playing') return;
+    streamCheckElapsed.current += rawDelta;
+    if (streamCheckElapsed.current < 0.45) return;
+    streamCheckElapsed.current = 0;
+
+    const next = resolveLoadedDistrictZones(
+      worldRuntime.player.x,
+      worldRuntime.player.z,
+      loadedZonesRef.current,
+      OUTER_DISTRICT_ZONES
+    );
+    if (!setsEqual(loadedZonesRef.current, next)) {
+      loadedZonesRef.current = next;
+      setLoadedZones(next);
+    }
+  });
+
+  const isZoneVisible = (id: string) => screen !== 'playing' || loadedZones.has(id);
+
+  // Roads rendered directly here (bridge deck & Noida corridors render inside YamunaNoidaView)
+  const centralRoads = useMemo(
+    () =>
+      ROAD_SEGMENTS.filter(
+        (r) =>
+          r.id !== 'chandni-chowk-bazaar-road' &&
+          r.id !== 'yamuna-bridge-deck' &&
+          r.id !== 'noida-sector-18-link' &&
+          r.id !== 'noida-expressway' &&
+          r.id !== 'noida-gip-link'
+      ),
     []
   );
 
   return (
     <group>
-      {/* Solid expanded NCR ground plane collider (covers Red Fort, Mall, and Noida) */}
+      {/* Solid expanded NCR ground plane collider (always mounted so vehicles/player stay grounded) */}
       <RigidBody type="fixed" friction={1}>
         <CuboidCollider args={[580, 0.5, 520]} position={[80, -0.5, -100]} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[80, 0, -100]} receiveShadow>
@@ -124,69 +150,27 @@ export function KartavyaPathWorld() {
         </mesh>
       </RigidBody>
 
-      {/* Main Kartavya Path + Netaji Subhash Marg North toward Red Fort */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, -48]} receiveShadow>
-        <planeGeometry args={[24, 466]} />
-        <meshStandardMaterial
-          color="#383c42"
-          map={asphaltLong?.map}
-          bumpMap={asphaltLong?.bumpMap}
-          bumpScale={0.03}
-          roughness={0.86}
-        />
-      </mesh>
-
-      {/* Janpath Cross Avenue + East Extension through Metro Station to Yamuna Bridge */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[28, 0.022, -15]} receiveShadow>
-        <planeGeometry args={[276, 18]} />
-        <meshStandardMaterial
-          color="#383c42"
-          map={asphaltCross?.map}
-          bumpMap={asphaltCross?.bumpMap}
-          bumpScale={0.03}
-          roughness={0.86}
-        />
-      </mesh>
-
-      {/* Rafi Marg Cross Avenue + West Extension to Delhi Mall */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-24, 0.022, 65]} receiveShadow>
-        <planeGeometry args={[280, 18]} />
-        <meshStandardMaterial
-          color="#383c42"
-          map={asphaltCross?.map}
-          bumpMap={asphaltCross?.bumpMap}
-          bumpScale={0.03}
-          roughness={0.86}
-        />
-      </mesh>
-
-      {/* Outer West & East Avenues (x = -99, x = +99) */}
-      {[-99, 99].map((x) => (
-        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.021, -5]} receiveShadow>
-          <planeGeometry args={[18, 326]} />
-          <meshStandardMaterial
-            color="#383c42"
-            map={asphaltLong?.map}
-            bumpMap={asphaltLong?.bumpMap}
-            bumpScale={0.03}
-            roughness={0.86}
-          />
-        </mesh>
-      ))}
-
-      {/* North Ring & South Secretariat Ring Connectors */}
-      {[-156, 149].map((z) => (
-        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.022, z]} receiveShadow>
-          <planeGeometry args={[216, 18]} />
-          <meshStandardMaterial
-            color="#383c42"
-            map={asphaltCross?.map}
-            bumpMap={asphaltCross?.bumpMap}
-            bumpScale={0.03}
-            roughness={0.86}
-          />
-        </mesh>
-      ))}
+      {/* Connected Central & NCR Road Network from worldData */}
+      {centralRoads.map((road, idx) => {
+        const tex = road.textureKind === 'long' ? asphaltLong : asphaltCross;
+        return (
+          <mesh
+            key={road.id}
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[road.x, 0.02 + idx * 0.0005, road.z]}
+            receiveShadow
+          >
+            <planeGeometry args={[road.width, road.length]} />
+            <meshStandardMaterial
+              color="#383c42"
+              map={tex?.map}
+              bumpMap={tex?.bumpMap}
+              bumpScale={0.03}
+              roughness={0.86}
+            />
+          </mesh>
+        );
+      })}
 
       {/* Dashed road lane centerline along Kartavya Path & Netaji Subhash Marg */}
       {Array.from({ length: 42 }).map((_, idx) => {
@@ -206,8 +190,8 @@ export function KartavyaPathWorld() {
         );
       })}
 
-      {/* Zebra Crossings at Janpath & Rafi Marg Intersections */}
-      {zebraCrossings.map((zc, idx) => (
+      {/* Zebra Crossings at Intersections & Approaches */}
+      {ZEBRA_CROSSINGS.map((zc, idx) => (
         <group key={idx} position={zc.pos} rotation={[0, zc.rotY, 0]}>
           {[-9, -6, -3, 0, 3, 6, 9].map((offset) => (
             <mesh key={offset} rotation={[-Math.PI / 2, 0, 0]} position={[offset, 0, 0]}>
@@ -218,7 +202,7 @@ export function KartavyaPathWorld() {
         </group>
       ))}
 
-      {/* Red sandstone walkways flanking Kartavya Path */}
+      {/* Red sandstone walkways & granite curbs flanking Kartavya Path */}
       {[-16, 16].map((x) => (
         <group key={x}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.032, 25]} receiveShadow>
@@ -243,6 +227,7 @@ export function KartavyaPathWorld() {
           </mesh>
         </group>
       ))}
+      <KartavyaCurbBorders />
 
       {/* Reflecting water channels with subtle ripple bump */}
       {[-28, 28].map((x) => (
@@ -296,9 +281,13 @@ export function KartavyaPathWorld() {
         </group>
       ))}
 
-      {/* India Gate C-Hexagon Roundabout & Outer Ring Road */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, -95]} receiveShadow>
-        <circleGeometry args={[56, 48]} />
+      {/* India Gate C-Hexagon Roundabout & Inner Sandstone Ring */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[INDIA_GATE_ROUNDABOUT.x, 0.025, INDIA_GATE_ROUNDABOUT.z]}
+        receiveShadow
+      >
+        <circleGeometry args={[INDIA_GATE_ROUNDABOUT.outerRadius, 48]} />
         <meshStandardMaterial
           color="#3a3e44"
           map={asphaltRing?.map}
@@ -307,98 +296,48 @@ export function KartavyaPathWorld() {
           roughness={0.86}
         />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, -95]} receiveShadow>
-        <circleGeometry args={[37, 48]} />
-        <meshStandardMaterial
-          color="#528049"
-          map={grassTex?.map}
-          roughness={0.92}
-        />
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[INDIA_GATE_ROUNDABOUT.x, 0.032, INDIA_GATE_ROUNDABOUT.z]}
+        receiveShadow
+      >
+        <circleGeometry args={[INDIA_GATE_ROUNDABOUT.innerGrassRadius, 48]} />
+        <meshStandardMaterial color="#528049" map={grassTex?.map} roughness={0.92} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.038, -95]} receiveShadow>
-        <ringGeometry args={[33, 37, 48]} />
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[INDIA_GATE_ROUNDABOUT.x, 0.038, INDIA_GATE_ROUNDABOUT.z]}
+        receiveShadow
+      >
+        <ringGeometry
+          args={[INDIA_GATE_ROUNDABOUT.innerWalkRadius, INDIA_GATE_ROUNDABOUT.innerGrassRadius, 48]}
+        />
         <meshStandardMaterial color="#c26e51" map={redStone?.map} roughness={0.86} />
       </mesh>
 
       {/* Directional Road Gantry Signboards */}
-      <RoadGantrySign
-        position={[0, 0, -2]}
-        title="INDIA GATE ↑  •  RED FORT ↑"
-        subtitle="NOIDA / METRO →   |   DELHI MALL ←"
-      />
-      <RoadGantrySign
-        position={[0, 0, -172]}
-        title="RED FORT (LAL QILA) ↑"
-        subtitle="OLD DELHI • LAHORI GATE 120m"
-      />
-      <RoadGantrySign
-        position={[82, 0, -15]}
-        rotationY={-Math.PI / 2}
-        title="DELHI METRO →  •  NOIDA SEC 18 →"
-        subtitle="YAMUNA CABLE BRIDGE AHEAD"
-      />
+      {GANTRY_SIGNS.map((sign) => (
+        <RoadGantrySign
+          key={sign.id}
+          position={sign.position}
+          rotationY={sign.rotationY}
+          title={sign.title}
+          subtitle={sign.subtitle}
+        />
+      ))}
 
       {/* India Gate Monument */}
-      <IndiaGateLandmark position={[0, 0, -95]} />
-
-      {/* Old Delhi Red Fort (Lal Qila) */}
-      <RedFortView />
+      <IndiaGateLandmark position={[INDIA_GATE_ROUNDABOUT.x, 0, INDIA_GATE_ROUNDABOUT.z]} />
 
       {/* Central Delhi Buildings & Traffic Lights */}
       <CentralDelhiBuildings />
 
-      {/* Organic Neem / Jamun Trees with Solid Trunk Colliders */}
-      {treePositions.map(([x, y, z], index) => (
-        <group key={index} position={[x, y, z]}>
-          <RigidBody type="fixed" colliders={false}>
-            <CylinderCollider args={[2.2, 0.45]} position={[0, 2.2, 0]} />
-            <mesh position={[0, 2.2, 0]} castShadow>
-              <cylinderGeometry args={[0.24, 0.44, 4.4, 8]} />
-              <meshStandardMaterial color="#594030" roughness={0.92} />
-            </mesh>
-          </RigidBody>
-          {/* Multi-layered canopy clusters for natural tree silhouette */}
-          <mesh position={[0, 5.2, 0]} castShadow>
-            <icosahedronGeometry args={[2.3, 1]} />
-            <meshStandardMaterial color={index % 2 === 0 ? '#396935' : '#44743c'} roughness={0.88} />
-          </mesh>
-          <mesh position={[-1.2, 4.8, 0.7]} castShadow>
-            <icosahedronGeometry args={[1.55, 1]} />
-            <meshStandardMaterial color="#487c40" roughness={0.88} />
-          </mesh>
-          <mesh position={[1.1, 4.9, -0.6]} castShadow>
-            <icosahedronGeometry args={[1.65, 1]} />
-            <meshStandardMaterial color="#346131" roughness={0.88} />
-          </mesh>
-          <mesh position={[0.2, 6.4, 0.2]} castShadow>
-            <icosahedronGeometry args={[1.5, 1]} />
-            <meshStandardMaterial color="#4f8546" roughness={0.88} />
-          </mesh>
-        </group>
-      ))}
+      {/* Shared-Geometry Street Furniture & Trees */}
+      <TreeRow positions={treePositions} />
+      <StreetLampRow positions={lampPositions} lampIntensity={lampIntensity} />
+      <PromenadeBenchRow benches={benchPositions} />
 
-      {/* Heritage Streetlamps with Solid Pole Colliders */}
-      {lampPositions.map(([x, y, z], index) => (
-        <group key={index} position={[x, y, z]}>
-          <RigidBody type="fixed" colliders={false}>
-            <CylinderCollider args={[3.2, 0.22]} position={[0, 3.2, 0]} />
-            <mesh position={[0, 3.2, 0]} castShadow>
-              <cylinderGeometry args={[0.1, 0.18, 6.4, 8]} />
-              <meshStandardMaterial color="#272d2f" metalness={0.55} roughness={0.45} />
-            </mesh>
-          </RigidBody>
-          <mesh position={[0, 6.6, 0]}>
-            <sphereGeometry args={[0.32, 10, 10]} />
-            <meshStandardMaterial
-              color="#fff3cf"
-              emissive="#ffd080"
-              emissiveIntensity={lampIntensity}
-            />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Raisina Hill / Secretariat silhouette on the southern horizon */}
+      {/* Raisina Hill / Rashtrapati Bhavan silhouette on the southern horizon */}
       <group position={[0, 0, 195]}>
         <RigidBody type="fixed" colliders="cuboid">
           <mesh position={[0, 6, 0]} castShadow receiveShadow>
@@ -422,11 +361,12 @@ export function KartavyaPathWorld() {
         </mesh>
       </group>
 
-      {/* NCR Views: Delhi Metro Station, Delhi Mall, Markets & Yamuna–Noida Skyline */}
-      <MetroStationView />
-      <DelhiMallView />
-      <DelhiMarketsView />
-      <YamunaNoidaView />
+      {/* Outer Districts streamed cleanly by player distance */}
+      {isZoneVisible('red-fort') && <RedFortView />}
+      {isZoneVisible('metro-station') && <MetroStationView />}
+      {isZoneVisible('delhi-mall') && <DelhiMallView />}
+      {isZoneVisible('delhi-markets') && <DelhiMarketsView />}
+      {isZoneVisible('yamuna-noida') && <YamunaNoidaView />}
     </group>
   );
 }

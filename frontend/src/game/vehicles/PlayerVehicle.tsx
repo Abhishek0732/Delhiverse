@@ -11,6 +11,7 @@ import {
   shortestAngleDiff
 } from '../systems/movementMath';
 import { worldRuntime } from '../systems/worldRuntime';
+import { clampToWorldBounds } from '../world/worldData';
 import { VEHICLE_SPECS } from './vehicleCatalog';
 import { VehicleMesh } from './VehicleMesh';
 import { computeVehicleExitCandidates, stepArcadeVehicle } from './vehicleMath';
@@ -70,7 +71,8 @@ function ActiveVehicleBody() {
     const delta = Math.min(Math.max(rawDelta, 0), 0.05);
     let pos = body.translation();
 
-    // Auto-recover if vehicle ever drops below the world ground plane
+    // Auto-recover if vehicle drops below ground or crosses the playable NCR boundary
+    const bounded = clampToWorldBounds(pos.x, pos.z, spec.halfExtents[2] + 3);
     if (pos.y < -5) {
       const safe = worldRuntime.lastSafeVehicleTransform;
       forwardSpeedRef.current = 0;
@@ -80,6 +82,11 @@ function ActiveVehicleBody() {
       body.setRotation(bodyQuat, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       body.setTranslation({ x: safe.x, y: Math.max(0.5, safe.y + 0.35), z: safe.z }, true);
+      pos = body.translation();
+    } else if (bounded.clamped) {
+      forwardSpeedRef.current = 0;
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setTranslation({ x: bounded.x, y: pos.y, z: bounded.z }, true);
       pos = body.translation();
     } else if (pos.y >= -0.2 && pos.y <= 3.0) {
       worldRuntime.lastSafeVehicleTransform = {
