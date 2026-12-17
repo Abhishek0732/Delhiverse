@@ -8,12 +8,16 @@ import { audioManager } from './AudioManager';
  * Keyboard hotkeys (U, N, H) are routed centrally via InputManager.
  */
 export function AudioController() {
+  const screen = useGameStore((s) => s.screen);
   const mode = useGameStore((s) => s.mode);
   const isPaused = useGameStore((s) => s.isPaused);
   const isMuted = useGameStore((s) => s.isMuted);
+  const masterVolume = useGameStore((s) => s.settings.masterVolume);
+  const musicVolume = useGameStore((s) => s.settings.musicVolume);
   const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const completedCount = useGameStore((s) => s.completedMissionIds.length);
   const prevCompletedRef = useRef(completedCount);
+  const effectivePaused = screen !== 'playing' || isPaused;
 
   useEffect(() => {
     audioManager.setAutoplayListener((blocked) => {
@@ -42,19 +46,27 @@ export function AudioController() {
   }, [mode]);
 
   useEffect(() => {
-    audioManager.setPaused(isPaused);
-    if (isPaused) {
+    audioManager.setPaused(effectivePaused);
+    if (effectivePaused) {
       worldRuntime.hornActive = false;
       audioManager.stopHorn();
       if (useGameStore.getState().isHonking) {
         useGameStore.getState().setHonking(false);
       }
     }
-  }, [isPaused]);
+  }, [effectivePaused]);
 
   useEffect(() => {
     audioManager.setMuted(isMuted);
   }, [isMuted]);
+
+  useEffect(() => {
+    audioManager.setMasterVolume(masterVolume);
+  }, [masterVolume]);
+
+  useEffect(() => {
+    audioManager.setMusicVolume(musicVolume);
+  }, [musicVolume]);
 
   useEffect(() => {
     audioManager.setTrackIndex(radioTrackIndex);

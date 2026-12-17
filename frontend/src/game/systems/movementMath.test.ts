@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeCameraRelativeMovement,
+  computeCompassHeading,
   expDampAlpha,
   lerpAngle,
   resolveCentralDelhiDistrict,
@@ -65,5 +66,14 @@ describe('resolveCentralDelhiDistrict', () => {
     expect(resolveCentralDelhiDistrict(65, -155).id).toBe('delhi-mall');
     expect(resolveCentralDelhiDistrict(-15, 195).id).toBe('yamuna-bridge');
     expect(resolveCentralDelhiDistrict(-15, 275).id).toBe('noida-sector-18');
+  });
+});
+
+describe('computeCompassHeading', () => {
+  it('maps camera yaw to cardinal bearings and wraps cleanly around 360', () => {
+    expect(computeCompassHeading(0)).toEqual({ degrees: 0, cardinal: 'N' });
+    expect(computeCompassHeading(-Math.PI / 2)).toEqual({ degrees: 90, cardinal: 'E' });
+    expect(computeCompassHeading(Math.PI)).toEqual({ degrees: 180, cardinal: 'S' });
+    expect(computeCompassHeading(Math.PI / 2)).toEqual({ degrees: 270, cardinal: 'W' });
   });
 });

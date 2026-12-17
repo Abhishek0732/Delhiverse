@@ -49,8 +49,11 @@ function ActiveVehicleBody() {
   const bodyQuat = useMemo(() => new THREE.Quaternion(), []);
   const yAxis = useMemo(() => new THREE.Vector3(0, 1, 0), []);
 
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const mouseSensitivity = useGameStore((s) => s.settings.mouseSensitivity);
+  const cameraSensitivity = useGameStore((s) => s.settings.cameraSensitivity);
   const setMode = useGameStore((s) => s.setMode);
   const setDistrict = useGameStore((s) => s.setDistrict);
   const setVehicleTelemetry = useGameStore((s) => s.setVehicleTelemetry);
@@ -62,7 +65,7 @@ function ActiveVehicleBody() {
 
   useFrame(({ clock }, rawDelta) => {
     const body = rigidBodyRef.current;
-    if (!body || isPaused) return;
+    if (!body || screen !== 'playing' || isPaused) return;
 
     const delta = Math.min(Math.max(rawDelta, 0), 0.05);
     let pos = body.translation();
@@ -99,14 +102,14 @@ function ActiveVehicleBody() {
     if (Math.abs(look.dx) > 0.5 || Math.abs(look.dy) > 0.5) {
       lastLookTimeRef.current = clock.getElapsedTime();
     }
-    cameraYawOffsetRef.current -= look.dx * 0.003;
+    cameraYawOffsetRef.current -= look.dx * 0.003 * mouseSensitivity;
     cameraPitchRef.current = THREE.MathUtils.clamp(
-      cameraPitchRef.current + look.dy * 0.0024,
+      cameraPitchRef.current + look.dy * 0.0024 * mouseSensitivity,
       0.12,
       0.95
     );
     cameraDistRef.current = THREE.MathUtils.clamp(
-      cameraDistRef.current + look.zoom,
+      cameraDistRef.current + look.zoom * cameraSensitivity,
       spec.cameraDist * 0.65,
       spec.cameraDist * 1.9
     );
@@ -334,7 +337,7 @@ function ActiveVehicleBody() {
       pos.z + Math.cos(camYaw) * horiz
     );
 
-    camera.position.lerp(desiredCamPos, expDampAlpha(12, delta));
+    camera.position.lerp(desiredCamPos, expDampAlpha(12 * cameraSensitivity, delta));
     lookTarget.set(pos.x, pos.y + spec.cameraHeight * 0.75, pos.z);
     camera.lookAt(lookTarget);
   });

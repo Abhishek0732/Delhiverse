@@ -13,11 +13,12 @@ export function MetroStationView() {
   const trainSouthRef = useRef<THREE.Group>(null);
 
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const glow = timeOfDay === 'night' ? 2.1 : timeOfDay === 'dusk' ? 1.4 : 0.65;
 
   useFrame(({ clock }) => {
-    if (isPaused) return;
+    if (screen !== 'playing' || isPaused) return;
     const t = clock.getElapsedTime();
     const span = 440;
     if (trainNorthRef.current) {

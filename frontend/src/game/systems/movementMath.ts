@@ -75,6 +75,21 @@ export function lerpAngle(current: number, target: number, alpha: number): numbe
   return current + diff * Math.min(1, Math.max(0, alpha));
 }
 
+const COMPASS_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+/**
+ * Converts camera yaw (0 = facing -Z North) into compass degrees [0, 360) and cardinal label.
+ */
+export function computeCompassHeading(cameraYawRad: number): {
+  degrees: number;
+  cardinal: (typeof COMPASS_LABELS)[number];
+} {
+  const raw = ((-cameraYawRad * 180) / Math.PI) % 360;
+  const degrees = Math.round((raw + 360) % 360) % 360;
+  const idx = Math.round(degrees / 45) % 8;
+  return { degrees, cardinal: COMPASS_LABELS[idx] };
+}
+
 /**
  * Resolves the active Central Delhi district label based on world XZ coordinates.
  */

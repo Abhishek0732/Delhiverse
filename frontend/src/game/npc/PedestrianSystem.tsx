@@ -72,10 +72,12 @@ export function PedestrianSystem() {
   const bodyRefs = useRef<Array<RapierRigidBody | null>>([]);
   const tempQuat = useMemo(() => new THREE.Quaternion(), []);
   const yAxis = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
+  const effectivePaused = screen !== 'playing' || isPaused;
 
   useFrame((_, rawDelta) => {
-    if (isPaused) return;
+    if (effectivePaused) return;
     const dt = Math.min(rawDelta, 0.05);
 
     for (let i = 0; i < peds.length; i++) {

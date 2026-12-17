@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import { CAR_RADIO_TRACKS } from '../../game/audio/musicTracks';
 import { selectNextMission } from '../../game/missions/missionDefs';
+import { computeCompassHeading } from '../../game/systems/movementMath';
 import { worldRuntime } from '../../game/systems/worldRuntime';
 import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
 import { Minimap } from '../Map/Minimap';
+import { MainMenu, PauseMenu } from '../Menus/GameMenus';
 
 interface DebugTelemetry {
   x: number;
@@ -22,6 +24,7 @@ const TIME_LABELS: Record<TimeOfDay, string> = {
 };
 
 export function HUD() {
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const isPointerLocked = useGameStore((s) => s.isPointerLocked);
   const showDebug = useGameStore((s) => s.showDebug);
@@ -45,7 +48,6 @@ export function HUD() {
   const activeMission = useGameStore((s) => s.activeMission);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const missionBanner = useGameStore((s) => s.missionBanner);
-  const setPaused = useGameStore((s) => s.setPaused);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
   const nextRadioTrack = useGameStore((s) => s.nextRadioTrack);
   const startMission = useGameStore((s) => s.startMission);
@@ -54,6 +56,7 @@ export function HUD() {
   const currentTrack = CAR_RADIO_TRACKS[radioTrackIndex % CAR_RADIO_TRACKS.length];
 
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
+  const [compass, setCompass] = useState(() => computeCompassHeading(worldRuntime.camera.yaw));
   const [debugInfo, setDebugInfo] = useState<DebugTelemetry>({
     x: 0,
     y: 1.5,
@@ -70,9 +73,9 @@ export function HUD() {
     return () => window.clearTimeout(timer);
   }, [missionBanner, clearMissionBanner]);
 
-  // Update mission countdown display once per 250ms while unpaused
+  // Update mission countdown display once per 250ms while playing and unpaused
   useEffect(() => {
-    if (!activeMission || activeMission.timeLimitSec === null) {
+    if (screen !== 'playing' || !activeMission || activeMission.timeLimitSec === null) {
       setRemainingSec(null);
       return;
     }
@@ -84,11 +87,25 @@ export function HUD() {
     if (isPaused) return;
     const id = window.setInterval(updateTimer, 250);
     return () => window.clearInterval(id);
-  }, [activeMission, isPaused]);
+  }, [screen, activeMission, isPaused]);
+
+  // Sample compass heading at ~12 Hz while playing
+  useEffect(() => {
+    if (screen !== 'playing' || isPaused) return;
+    const updateCompass = () => {
+      const next = computeCompassHeading(worldRuntime.camera.yaw);
+      setCompass((prev) =>
+        prev.degrees === next.degrees && prev.cardinal === next.cardinal ? prev : next
+      );
+    };
+    updateCompass();
+    const id = window.setInterval(updateCompass, 85);
+    return () => window.clearInterval(id);
+  }, [screen, isPaused]);
 
   // Sample debug telemetry at 10 Hz only when the F3 debug panel is enabled
   useEffect(() => {
-    if (!showDebug) return;
+    if (screen !== 'playing' || !showDebug) return;
     const sample = () => {
       const src = mode === 'driving' ? worldRuntime.vehicle : worldRuntime.player;
       setDebugInfo({
@@ -103,11 +120,15 @@ export function HUD() {
     sample();
     const id = window.setInterval(sample, 100);
     return () => window.clearInterval(id);
-  }, [showDebug, mode]);
+  }, [screen, showDebug, mode]);
+
+  if (screen !== 'playing') {
+    return <MainMenu />;
+  }
 
   return (
     <div className="hud-overlay">
-      {/* Top Row: District + Mission Objective (left) and Wallet / Discovery / FPS (right) */}
+      {/* Top Row: District + Mission Objective (left), Compass (center), Wallet / Discovery / FPS (right) */}
       <div className="hud-top-row">
         <div className="hud-left-stack">
           <div className="hud-card">
@@ -137,6 +158,11 @@ export function HUD() {
               </div>
             </div>
           )}
+        </div>
+
+        <div className="hud-card hud-compass" aria-label="Compass heading">
+          <span className="hud-compass-cardinal">{compass.cardinal}</span>
+          <span className="hud-compass-deg">{compass.degrees}°</span>
         </div>
 
         <div className="hud-card hud-stats">
@@ -285,6 +311,9 @@ export function HUD() {
                 </button>
               </div>
               <div className="hud-card hud-speedometer">
+                <div className="hud-eyebrow hud-speed-vehicle">
+                  {activeVehicleLabel.toUpperCase()}
+                </div>
                 <div className="hud-speed-value">{speedKmh}</div>
                 <div className="hud-speed-unit">KM/H</div>
                 {handbrakeActive && <div className="hud-brake-tag">BRAKE</div>}
@@ -309,27 +338,7 @@ export function HUD() {
       </div>
 
       {/* Pause Modal */}
-      {isPaused && (
-        <div className="hud-pause-backdrop">
-          <div className="hud-pause-modal">
-            <h2>DelhiVerse Paused</h2>
-            <p>
-              Explore Kartavya Path, India Gate, Red Fort, Delhi Mall, Metro Station, and Noida
-              Sector 18. Completed {completedMissionIds.length} mission(s).
-            </p>
-            <button
-              type="button"
-              className="hud-button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setPaused(false);
-              }}
-            >
-              Resume
-            </button>
-          </div>
-        </div>
-      )}
+      {isPaused && <PauseMenu />}
     </div>
   );
 }

@@ -33,6 +33,8 @@ class DelhiAudioManager {
 
   private isMuted = false;
   private isPaused = false;
+  private masterVolume = 0.75;
+  private musicVolume = 0.85;
   private musicMode: MusicMode = 'ambient';
   private trackIndex = 0;
 
@@ -57,7 +59,7 @@ class DelhiAudioManager {
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.isMuted ? 0 : 0.72;
+        this.masterGain.gain.value = this.isMuted ? 0 : this.masterVolume;
         this.masterGain.connect(this.ctx.destination);
       }
     }
@@ -90,6 +92,16 @@ class DelhiAudioManager {
   setMuted(muted: boolean): void {
     this.isMuted = muted;
     if (muted) this.stopHorn();
+    this.syncPlayback();
+  }
+
+  setMasterVolume(volume: number): void {
+    this.masterVolume = Math.min(1, Math.max(0, volume));
+    this.syncPlayback();
+  }
+
+  setMusicVolume(volume: number): void {
+    this.musicVolume = Math.min(1, Math.max(0, volume));
     this.syncPlayback();
   }
 
@@ -188,13 +200,13 @@ class DelhiAudioManager {
 
   private syncPlayback(forceRestart = false): void {
     if (this.ctx && this.masterGain) {
-      const target = this.isMuted || this.isPaused ? 0 : 0.72;
+      const target = this.isMuted || this.isPaused ? 0 : this.masterVolume;
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.06);
     }
 
     if (!this.musicEl) return;
 
-    const shouldPlay = !this.isMuted && !this.isPaused;
+    const shouldPlay = !this.isMuted && !this.isPaused && this.masterVolume > 0 && this.musicVolume > 0;
     if (!shouldPlay) {
       this.musicEl.pause();
       return;
@@ -204,7 +216,8 @@ class DelhiAudioManager {
       this.musicMode === 'car'
         ? CAR_RADIO_TRACKS[this.trackIndex].audioUrl
         : AMBIENT_CITY_TRACK.audioUrl;
-    const desiredVol = this.musicMode === 'car' ? 0.85 : 0.18;
+    const baseVol = this.musicMode === 'car' ? 0.85 : 0.22;
+    const desiredVol = Math.min(1, Math.max(0, baseVol * this.masterVolume * this.musicVolume));
 
     this.musicEl.volume = desiredVol;
     if (forceRestart || this.currentUrl !== desiredUrl) {
@@ -239,8 +252,12 @@ class DelhiAudioManager {
         const bass = track.bassSteps[step];
         const lead = track.leadSteps[step];
         const now = this.ctx.currentTime;
-        if (bass !== null) this.playTone(midiToFreq(bass), now, 0.25, 'sawtooth', 0.14);
-        if (lead !== null) this.playTone(midiToFreq(lead), now, 0.25, 'triangle', 0.16);
+        if (bass !== null) {
+          this.playTone(midiToFreq(bass), now, 0.25, 'sawtooth', 0.14 * this.musicVolume);
+        }
+        if (lead !== null) {
+          this.playTone(midiToFreq(lead), now, 0.25, 'triangle', 0.16 * this.musicVolume);
+        }
         this.fallbackStep = (step + 1) % 32;
       }
       this.fallbackTimer = window.setTimeout(tick, 140);

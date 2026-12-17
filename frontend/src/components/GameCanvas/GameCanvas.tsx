@@ -1,9 +1,21 @@
 import { Component, type ReactNode, useEffect, useRef } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GameEngine } from '../../game/engine/GameEngine';
 import { gameInput } from '../../game/systems/InputManager';
 import { useGameStore } from '../../stores/gameStore';
+
+function DprSync() {
+  const renderScale = useGameStore((s) => s.settings.renderScale);
+  const setDpr = useThree((s) => s.setDpr);
+
+  useEffect(() => {
+    const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    setDpr(Math.min(2, Math.max(0.5, baseDpr * renderScale)));
+  }, [renderScale, setDpr]);
+
+  return null;
+}
 
 interface CanvasErrorBoundaryState {
   hasError: boolean;
@@ -40,9 +52,13 @@ export function GameCanvas() {
   const wasLockedRef = useRef(false);
   const programmaticUnlockRef = useRef(false);
 
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const renderScale = useGameStore((s) => s.settings.renderScale);
   const setPointerLocked = useGameStore((s) => s.setPointerLocked);
   const setPaused = useGameStore((s) => s.setPaused);
+  const effectivePaused = screen !== 'playing' || isPaused;
 
   useEffect(() => {
     const onPointerLockChange = () => {
@@ -55,7 +71,8 @@ export function GameCanvas() {
         } else {
           // Pressing Esc or losing focus while pointer-locked releases lock; pause immediately
           gameInput.notifyPointerUnlocked();
-          if (!useGameStore.getState().isPaused) {
+          const st = useGameStore.getState();
+          if (st.screen === 'playing' && !st.isPaused) {
             setPaused(true);
           }
         }
@@ -77,15 +94,21 @@ export function GameCanvas() {
   }, [setPointerLocked, setPaused]);
 
   useEffect(() => {
-    if (isPaused && document.pointerLockElement) {
+    if (effectivePaused && document.pointerLockElement) {
       programmaticUnlockRef.current = true;
       document.exitPointerLock?.();
     }
-  }, [isPaused]);
+  }, [effectivePaused]);
 
   const handleCanvasClick = () => {
     const canvas = containerRef.current?.querySelector('canvas');
-    if (canvas && document.pointerLockElement !== canvas && !useGameStore.getState().isPaused) {
+    const st = useGameStore.getState();
+    if (
+      canvas &&
+      document.pointerLockElement !== canvas &&
+      st.screen === 'playing' &&
+      !st.isPaused
+    ) {
       try {
         const result = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
         if (result && typeof result.catch === 'function') {
@@ -106,15 +129,16 @@ export function GameCanvas() {
     >
       <CanvasErrorBoundary>
         <Canvas
-          shadows
-          dpr={[1, 2]}
+          shadows={graphicsQuality !== 'low'}
+          dpr={renderScale}
           gl={{
-            antialias: true,
+            antialias: graphicsQuality !== 'low',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.02
           }}
           camera={{ fov: 58, near: 0.1, far: 1200, position: [0, 3.5, 31] }}
         >
+          <DprSync />
           <GameEngine />
         </Canvas>
       </CanvasErrorBoundary>

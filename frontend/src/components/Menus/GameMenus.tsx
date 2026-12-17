@@ -1,0 +1,419 @@
+import { useState } from 'react';
+import { audioManager } from '../../game/audio/AudioManager';
+import type { GraphicsQuality } from '../../game/systems/settingsStorage';
+import { useGameStore } from '../../stores/gameStore';
+
+function SettingsPanel({ onBack }: { onBack: () => void }) {
+  const settings = useGameStore((s) => s.settings);
+  const updateSettings = useGameStore((s) => s.updateSettings);
+  const resetSettings = useGameStore((s) => s.resetSettings);
+
+  return (
+    <div className="menu-card menu-subpanel" role="dialog" aria-label="Settings">
+      <div className="menu-header-row">
+        <div>
+          <div className="hud-eyebrow">PREFERENCES</div>
+          <h2 className="menu-title">Settings</h2>
+        </div>
+        <button type="button" className="menu-link-btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+
+      <div className="settings-list">
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Master Volume</span>
+            <strong>{Math.round(settings.masterVolume * 100)}%</strong>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.masterVolume}
+            onChange={(e) => updateSettings({ masterVolume: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Music Volume</span>
+            <strong>{Math.round(settings.musicVolume * 100)}%</strong>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.musicVolume}
+            onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Mouse Sensitivity</span>
+            <strong>{settings.mouseSensitivity.toFixed(1)}x</strong>
+          </div>
+          <input
+            type="range"
+            min={0.4}
+            max={2.0}
+            step={0.1}
+            value={settings.mouseSensitivity}
+            onChange={(e) => updateSettings({ mouseSensitivity: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Camera Sensitivity (Follow &amp; Zoom)</span>
+            <strong>{settings.cameraSensitivity.toFixed(1)}x</strong>
+          </div>
+          <input
+            type="range"
+            min={0.4}
+            max={2.0}
+            step={0.1}
+            value={settings.cameraSensitivity}
+            onChange={(e) => updateSettings({ cameraSensitivity: Number(e.target.value) })}
+          />
+        </label>
+
+        <div className="setting-row">
+          <div className="setting-label">
+            <span>Graphics Quality</span>
+            <strong>{settings.graphicsQuality.toUpperCase()}</strong>
+          </div>
+          <div className="setting-segmented">
+            {(['low', 'medium', 'high'] as GraphicsQuality[]).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`setting-seg-btn ${settings.graphicsQuality === preset ? 'active' : ''}`}
+                onClick={() => updateSettings({ graphicsQuality: preset })}
+              >
+                {preset[0].toUpperCase() + preset.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Render Scale</span>
+            <strong>{Math.round(settings.renderScale * 100)}%</strong>
+          </div>
+          <input
+            type="range"
+            min={0.6}
+            max={1.25}
+            step={0.05}
+            value={settings.renderScale}
+            onChange={(e) => updateSettings({ renderScale: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+
+      <div className="menu-footer-actions">
+        <button type="button" className="menu-secondary-btn" onClick={resetSettings}>
+          Reset Defaults
+        </button>
+        <button type="button" className="hud-button" onClick={onBack}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ControlsPanel({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="menu-card menu-subpanel" role="dialog" aria-label="Controls and How to Play">
+      <div className="menu-header-row">
+        <div>
+          <div className="hud-eyebrow">HOW TO PLAY</div>
+          <h2 className="menu-title">Controls</h2>
+        </div>
+        <button type="button" className="menu-link-btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+
+      <div className="controls-sections">
+        <div className="controls-group">
+          <h3>On Foot</h3>
+          <div className="controls-grid">
+            <span><strong>W / A / S / D</strong> or Arrows</span><span>Move</span>
+            <span><strong>Shift</strong></span><span>Sprint</span>
+            <span><strong>Space</strong></span><span>Jump</span>
+            <span><strong>E</strong></span><span>Enter nearest vehicle</span>
+          </div>
+        </div>
+
+        <div className="controls-group">
+          <h3>Driving</h3>
+          <div className="controls-grid">
+            <span><strong>W / S</strong></span><span>Accelerate / Reverse</span>
+            <span><strong>A / D</strong></span><span>Steer</span>
+            <span><strong>Space</strong></span><span>Handbrake</span>
+            <span><strong>H</strong></span><span>Horn</span>
+            <span><strong>R</strong></span><span>Reset vehicle</span>
+            <span><strong>N</strong></span><span>Next Car FM song</span>
+            <span><strong>E</strong></span><span>Exit vehicle</span>
+          </div>
+        </div>
+
+        <div className="controls-group">
+          <h3>Camera, World &amp; Menus</h3>
+          <div className="controls-grid">
+            <span><strong>Click View / Drag</strong></span><span>Mouse look</span>
+            <span><strong>Mouse Wheel</strong></span><span>Zoom camera</span>
+            <span><strong>T</strong></span><span>Cycle Golden Hour / Dusk / Night</span>
+            <span><strong>M</strong></span><span>Start next mission</span>
+            <span><strong>U</strong></span><span>Mute / unmute audio</span>
+            <span><strong>F3</strong></span><span>Toggle debug telemetry</span>
+            <span><strong>Esc</strong></span><span>Pause / release mouse</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="menu-footer-actions">
+        <button type="button" className="hud-button" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AboutPanel({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="menu-card menu-subpanel" role="dialog" aria-label="About DelhiVerse">
+      <div className="menu-header-row">
+        <div>
+          <div className="hud-eyebrow">ABOUT</div>
+          <h2 className="menu-title">DelhiVerse</h2>
+        </div>
+        <button type="button" className="menu-link-btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+
+      <p className="menu-body-copy">
+        DelhiVerse is a client-side, single-player 3D open-world exploration and driving game set
+        across Delhi NCR. Everything runs locally in your browser with no server or account
+        required.
+      </p>
+
+      <div className="about-highlights">
+        <div>
+          <strong>Landmarks &amp; Districts:</strong> Kartavya Path, India Gate, Raisina Hill,
+          Janpath, Red Fort, Chandni Chowk, Delhi Mall, Delhi Metro Corridor, Yamuna Bridge, and
+          Noida Sector 18.
+        </div>
+        <div>
+          <strong>Driveable Vehicles:</strong> Delhi Cruiser, City Sedan, Auto-Rickshaw, and DTC
+          City Bus — parked or live in traffic.
+        </div>
+        <div>
+          <strong>Audio Attribution:</strong> <em>Naraina</em>, <em>Jalandhar</em>, and{' '}
+          <em>Dhaka</em> by Kevin MacLeod (incompetech.com), CC-BY 4.0.
+        </div>
+      </div>
+
+      <div className="menu-footer-actions">
+        <button type="button" className="hud-button" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function MainMenu() {
+  const hasSave = useGameStore((s) => s.hasSave);
+  const menuSubpanel = useGameStore((s) => s.menuSubpanel);
+  const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
+  const startNewGame = useGameStore((s) => s.startNewGame);
+
+  return (
+    <div className="menu-backdrop">
+      {menuSubpanel === 'settings' && <SettingsPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'about' && <AboutPanel onBack={() => setMenuSubpanel('none')} />}
+
+      {menuSubpanel === 'none' && (
+        <div className="menu-card main-menu-card" role="dialog" aria-label="DelhiVerse Main Menu">
+          <div className="hud-eyebrow">OPEN-WORLD DELHI NCR • PROTOTYPE</div>
+          <h1 className="main-menu-title">DelhiVerse</h1>
+          <p className="menu-body-copy">
+            Explore Kartavya Path, India Gate, Red Fort, bustling markets, and Noida Sector 18 on
+            foot or behind the wheel.
+          </p>
+
+          <div className="menu-button-stack">
+            <button
+              type="button"
+              className="hud-button menu-primary-btn"
+              onClick={() => {
+                audioManager.unlock();
+                startNewGame();
+              }}
+            >
+              New Game
+            </button>
+            {hasSave && (
+              <button type="button" className="menu-secondary-btn">
+                Continue
+              </button>
+            )}
+            <button
+              type="button"
+              className="menu-secondary-btn"
+              onClick={() => setMenuSubpanel('controls')}
+            >
+              Controls / How to Play
+            </button>
+            <button
+              type="button"
+              className="menu-secondary-btn"
+              onClick={() => setMenuSubpanel('settings')}
+            >
+              Settings
+            </button>
+            <button
+              type="button"
+              className="menu-secondary-btn"
+              onClick={() => setMenuSubpanel('about')}
+            >
+              About
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PauseMenu() {
+  const [confirmExit, setConfirmExit] = useState(false);
+
+  const menuSubpanel = useGameStore((s) => s.menuSubpanel);
+  const activeMission = useGameStore((s) => s.activeMission);
+  const completedMissionIds = useGameStore((s) => s.completedMissionIds);
+  const discoveredLocations = useGameStore((s) => s.discoveredLocations);
+  const xp = useGameStore((s) => s.xp);
+  const wallet = useGameStore((s) => s.wallet);
+
+  const setPaused = useGameStore((s) => s.setPaused);
+  const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
+  const restartActiveMission = useGameStore((s) => s.restartActiveMission);
+  const returnToMainMenu = useGameStore((s) => s.returnToMainMenu);
+
+  const hasProgress =
+    xp > 0 ||
+    wallet !== 500 ||
+    completedMissionIds.length > 0 ||
+    discoveredLocations.length > 1 ||
+    activeMission !== null;
+
+  return (
+    <div className="hud-pause-backdrop">
+      {menuSubpanel === 'settings' && <SettingsPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
+
+      {menuSubpanel === 'none' && (
+        <div className="menu-card hud-pause-modal" role="dialog" aria-label="Game Paused">
+          <div className="hud-eyebrow">PAUSED</div>
+          <h2 className="menu-title">DelhiVerse</h2>
+          <p className="menu-body-copy">
+            Discovered {discoveredLocations.length}/10 areas • Completed{' '}
+            {completedMissionIds.length} mission(s) • ₹{wallet}
+          </p>
+
+          {confirmExit ? (
+            <div className="menu-confirm-box">
+              <p>
+                Return to Main Menu? Unsaved session progress (₹{wallet}, {xp} XP,{' '}
+                {completedMissionIds.length} completed missions) will be reset.
+              </p>
+              <div className="menu-footer-actions">
+                <button
+                  type="button"
+                  className="menu-secondary-btn"
+                  onClick={() => setConfirmExit(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="menu-danger-btn"
+                  onClick={() => {
+                    setConfirmExit(false);
+                    returnToMainMenu();
+                  }}
+                >
+                  Leave to Menu
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="menu-button-stack">
+              <button
+                type="button"
+                className="hud-button menu-primary-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setPaused(false);
+                }}
+              >
+                Resume
+              </button>
+              {activeMission && (
+                <button
+                  type="button"
+                  className="menu-secondary-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    restartActiveMission();
+                  }}
+                >
+                  Restart Mission ({activeMission.title})
+                </button>
+              )}
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('settings')}
+              >
+                Settings
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('controls')}
+              >
+                Controls / How to Play
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => {
+                  if (hasProgress) {
+                    setConfirmExit(true);
+                  } else {
+                    returnToMainMenu();
+                  }
+                }}
+              >
+                Return to Main Menu
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

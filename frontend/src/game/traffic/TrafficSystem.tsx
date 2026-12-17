@@ -163,8 +163,10 @@ export function TrafficSystem() {
   const visualRefs = useRef<Array<THREE.Group | null>>([]);
   const tempQuat = useMemo(() => new THREE.Quaternion(), []);
   const yAxis = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const effectivePaused = screen !== 'playing' || isPaused;
 
   useEffect(() => {
     worldRuntime.vehicles = vehicles;
@@ -190,7 +192,7 @@ export function TrafficSystem() {
 
       if (visual) visual.visible = true;
 
-      if (v.behavior === 'ai' && v.route && !isPaused) {
+      if (v.behavior === 'ai' && v.route && !effectivePaused) {
         const [tx, tz] = v.route[v.waypointIdx];
         const dx = tx - v.x;
         const dz = tz - v.z;

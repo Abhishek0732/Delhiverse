@@ -17,29 +17,46 @@ import { KartavyaPathWorld } from '../world/KartavyaPathWorld';
 
 export function GameEngine() {
   const { gl } = useThree();
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
+  const sessionId = useGameStore((s) => s.sessionId);
+  const effectivePaused = screen !== 'playing' || isPaused;
 
   useEffect(() => {
     gameInput.setHotkeys({
       onTogglePause: () => useGameStore.getState().togglePaused(),
-      onToggleDebug: () => useGameStore.getState().toggleDebug(),
-      onCycleTime: () => useGameStore.getState().cycleTimeOfDay(),
+      onToggleDebug: () => {
+        if (useGameStore.getState().screen === 'playing') {
+          useGameStore.getState().toggleDebug();
+        }
+      },
+      onCycleTime: () => {
+        const st = useGameStore.getState();
+        if (st.screen === 'playing' && !st.isPaused) {
+          st.cycleTimeOfDay();
+        }
+      },
       onStartMission: () => {
         const state = useGameStore.getState();
-        if (!state.activeMission && !state.isPaused) {
+        if (state.screen === 'playing' && !state.activeMission && !state.isPaused) {
           state.startMission(selectNextMission(state.completedMissionIds));
         }
       },
       onNextRadio: () => {
         const state = useGameStore.getState();
-        if (state.mode === 'driving') {
+        if (state.screen === 'playing' && !state.isPaused && state.mode === 'driving') {
           state.nextRadioTrack();
         }
       },
-      onToggleMute: () => useGameStore.getState().toggleMuted(),
+      onToggleMute: () => {
+        const state = useGameStore.getState();
+        if (state.screen === 'playing' && !state.isPaused) {
+          state.toggleMuted();
+        }
+      },
       onHornStart: () => {
         const state = useGameStore.getState();
-        if (state.mode === 'driving' && !state.isPaused) {
+        if (state.screen === 'playing' && state.mode === 'driving' && !state.isPaused) {
           worldRuntime.hornActive = true;
           state.setHonking(true);
           audioManager.startHorn(worldRuntime.activeVehicleKind);
@@ -64,8 +81,8 @@ export function GameEngine() {
   }, [gl.domElement]);
 
   useEffect(() => {
-    gameInput.setPaused(isPaused);
-  }, [isPaused]);
+    gameInput.setPaused(effectivePaused);
+  }, [effectivePaused]);
 
   return (
     <>
@@ -74,9 +91,9 @@ export function GameEngine() {
         <KartavyaPathWorld />
         <PlayerController />
         <PlayerVehicle />
-        <TrafficSystem />
-        <PedestrianSystem />
-        <MarketCrowdSystem />
+        <TrafficSystem key={`traffic-${sessionId}`} />
+        <PedestrianSystem key={`peds-${sessionId}`} />
+        <MarketCrowdSystem key={`crowd-${sessionId}`} />
         <MissionManager />
       </PhysicsWorld>
     </>

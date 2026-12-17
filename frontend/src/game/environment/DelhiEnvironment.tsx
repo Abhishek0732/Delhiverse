@@ -63,7 +63,10 @@ const PRESETS: Record<TimeOfDay, LightingPreset> = {
 
 export function DelhiEnvironment() {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
   const p = PRESETS[timeOfDay];
+  const shadowSize = graphicsQuality === 'high' ? 2048 : graphicsQuality === 'medium' ? 1024 : 512;
+  const envResolution = graphicsQuality === 'high' ? 128 : 64;
 
   return (
     <>
@@ -82,32 +85,34 @@ export function DelhiEnvironment() {
       )}
 
       {/* Procedural IBL environment reflections for glass towers, water, and cars */}
-      <Environment resolution={128} environmentIntensity={p.envIntensity}>
-        <Lightformer
-          form="rect"
-          intensity={timeOfDay === 'night' ? 0.6 : 2.2}
-          color={p.sunColor}
-          scale={[40, 12, 1]}
-          position={[0, 18, -30]}
-          target={[0, 0, 0]}
-        />
-        <Lightformer
-          form="ring"
-          intensity={timeOfDay === 'night' ? 0.4 : 1.1}
-          color={p.hemiSky}
-          scale={24}
-          position={[0, 26, 0]}
-          rotation={[Math.PI / 2, 0, 0]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.5}
-          color={p.hemiGround}
-          scale={[50, 50, 1]}
-          position={[0, -12, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        />
-      </Environment>
+      {graphicsQuality !== 'low' && (
+        <Environment resolution={envResolution} environmentIntensity={p.envIntensity}>
+          <Lightformer
+            form="rect"
+            intensity={timeOfDay === 'night' ? 0.6 : 2.2}
+            color={p.sunColor}
+            scale={[40, 12, 1]}
+            position={[0, 18, -30]}
+            target={[0, 0, 0]}
+          />
+          <Lightformer
+            form="ring"
+            intensity={timeOfDay === 'night' ? 0.4 : 1.1}
+            color={p.hemiSky}
+            scale={24}
+            position={[0, 26, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+          />
+          <Lightformer
+            form="rect"
+            intensity={0.5}
+            color={p.hemiGround}
+            scale={[50, 50, 1]}
+            position={[0, -12, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          />
+        </Environment>
+      )}
 
       <hemisphereLight args={[p.hemiSky, p.hemiGround, p.hemiIntensity]} />
 
@@ -115,9 +120,9 @@ export function DelhiEnvironment() {
         position={p.sunPos}
         intensity={p.sunIntensity}
         color={p.sunColor}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        castShadow={graphicsQuality !== 'low'}
+        shadow-mapSize-width={shadowSize}
+        shadow-mapSize-height={shadowSize}
         shadow-camera-near={10}
         shadow-camera-far={440}
         shadow-camera-left={-190}

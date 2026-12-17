@@ -10,9 +10,9 @@
 | Phase | Name | Status | Notes |
 |---|---|---|---|
 | 0 | Repository audit and frontend-only baseline | **Complete** | Codebase audited, tests (`21/21`) and build verified via Docker, headless Chromium render verified, `docs/PROJECT_AUDIT.md` & `docs/ARCHITECTURE.md` created. |
-| 1 | Core gameplay stability | **Complete (Pending Review)** | Centralized `InputManager`, pause/focus/editable-element gating, `Esc` + pointer-lock alignment, continuous vehicle enter/exit camera, 4-direction safe vehicle exit probes, vehicle/player ground-fall recovery, exponential frame-rate-independent damping, `activeMission.radius` + pause-aware mission timers, `F3` debug HUD, WebGL error boundary, and 29/29 unit tests passing. |
-| 2 | UI, HUD and menus | **Next** | Main menu, settings modal (real volume/sensitivity/graphics controls), fuller pause menu. |
-| 3 | World architecture and Delhi map | Pending | Separate world config/data from scene JSX, polish India Gate/Kartavya Path, expand systematically. |
+| 1 | Core gameplay stability | **Complete** | Centralized `InputManager`, pause/focus/editable-element gating, `Esc` + pointer-lock alignment, continuous vehicle enter/exit camera, 4-direction safe vehicle exit probes, vehicle/player ground-fall recovery, exponential frame-rate-independent damping, `activeMission.radius` + pause-aware mission timers, `F3` debug HUD, WebGL error boundary, and 29/29 unit tests passing. |
+| 2 | UI, HUD and menus | **Complete (Pending Review)** | Main Menu (New Game, gated Continue, Controls, Settings, About), Pause Menu (Resume, Restart Mission, Settings, Controls, Return to Main Menu with unsaved progress confirmation), real Settings persisted in `localStorage` (master/music volume, mouse/camera sensitivity, Low/Medium/High graphics, render scale DPR), top-center cardinal compass, vehicle name in speedometer, responsive desktop HUD, and 32/32 unit tests passing. |
+| 3 | World architecture and Delhi map | **Next** | Separate world config/data from scene JSX, polish India Gate/Kartavya Path, expand systematically. |
 | 4 | Vehicle handling and garage | Pending | Refine handling differentiation, driving feedback, and local vehicle garage/selection. |
 | 5 | Traffic and pedestrians | Pending | Structured road graph, bounded/distance-culled AI updates, deadlock recovery. |
 | 6 | Missions and local progression | Pending | Data-driven mission types (delivery, passenger, checkpoints, exploration), one-time rewards/unlocks. |

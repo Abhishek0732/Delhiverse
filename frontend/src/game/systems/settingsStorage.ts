@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+export const GameSettingsSchema = z.object({
+  masterVolume: z.number().min(0).max(1),
+  musicVolume: z.number().min(0).max(1),
+  mouseSensitivity: z.number().min(0.4).max(2.0),
+  cameraSensitivity: z.number().min(0.4).max(2.0),
+  graphicsQuality: z.enum(['low', 'medium', 'high']),
+  renderScale: z.number().min(0.6).max(1.25)
+});
+
+export type GameSettings = z.infer<typeof GameSettingsSchema>;
+
+export const DEFAULT_GAME_SETTINGS: GameSettings = {
+  masterVolume: 0.75,
+  musicVolume: 0.85,
+  mouseSensitivity: 1.0,
+  cameraSensitivity: 1.0,
+  graphicsQuality: 'high',
+  renderScale: 1.0
+};
+
+export const SETTINGS_STORAGE_KEY = 'delhiverse.settings.v1';
+export const SAVE_STORAGE_KEY = 'delhiverse.save.v1';
+
+/**
+ * Loads validated user preferences from LocalStorage, falling back cleanly to defaults.
+ */
+export function loadSettings(): GameSettings {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { ...DEFAULT_GAME_SETTINGS };
+  }
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_GAME_SETTINGS };
+    const parsed = GameSettingsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : { ...DEFAULT_GAME_SETTINGS };
+  } catch {
+    return { ...DEFAULT_GAME_SETTINGS };
+  }
+}
+
+/**
+ * Persists user preferences to LocalStorage, ignoring quota or restricted-storage errors.
+ */
+export function saveSettings(settings: GameSettings): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
+
+/**
+ * Checks whether a local save snapshot exists so Continue is only shown when real save data exists.
+ */
+export function hasSavedGame(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    return window.localStorage.getItem(SAVE_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}

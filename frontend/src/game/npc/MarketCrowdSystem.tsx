@@ -145,10 +145,12 @@ export function MarketCrowdSystem() {
 
   const tempQuat = useMemo(() => new THREE.Quaternion(), []);
   const yAxis = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
+  const effectivePaused = screen !== 'playing' || isPaused;
 
   useFrame(({ clock }, rawDelta) => {
-    if (isPaused) return;
+    if (effectivePaused) return;
     const dt = Math.min(rawDelta, 0.05);
     const t = clock.getElapsedTime();
 

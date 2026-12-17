@@ -9,6 +9,8 @@ export function MissionManager() {
   const ringRef = useRef<THREE.Mesh>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
 
+  const screen = useGameStore((s) => s.screen);
+  const sessionId = useGameStore((s) => s.sessionId);
   const activeMission = useGameStore((s) => s.activeMission);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const isPaused = useGameStore((s) => s.isPaused);
@@ -16,17 +18,18 @@ export function MissionManager() {
   const completeActiveMission = useGameStore((s) => s.completeActiveMission);
   const failActiveMission = useGameStore((s) => s.failActiveMission);
 
-  // Auto-start first mission on initial load
-  const initializedRef = useRef(false);
+  // Auto-start first mission when a New Game session begins
+  const lastStartedSessionRef = useRef(0);
   useEffect(() => {
-    if (!initializedRef.current && !activeMission) {
-      initializedRef.current = true;
+    if (screen !== 'playing') return;
+    if (lastStartedSessionRef.current !== sessionId && !activeMission) {
+      lastStartedSessionRef.current = sessionId;
       startMission(selectNextMission(completedMissionIds));
     }
-  }, [activeMission, completedMissionIds, startMission]);
+  }, [screen, sessionId, activeMission, completedMissionIds, startMission]);
 
   useFrame(({ clock }) => {
-    if (!activeMission || isPaused) return;
+    if (screen !== 'playing' || !activeMission || isPaused) return;
 
     const t = clock.getElapsedTime();
     if (ringRef.current) {

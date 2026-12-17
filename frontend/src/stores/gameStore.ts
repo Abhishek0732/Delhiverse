@@ -1,4 +1,15 @@
 import { create } from 'zustand';
+import {
+  DEFAULT_GAME_SETTINGS,
+  hasSavedGame,
+  loadSettings,
+  saveSettings,
+  type GameSettings
+} from '../game/systems/settingsStorage';
+import { worldRuntime } from '../game/systems/worldRuntime';
+
+export type GameScreen = 'main-menu' | 'playing';
+export type MenuSubpanel = 'none' | 'settings' | 'controls' | 'about';
 
 export type DistrictId =
   | 'india-gate'
@@ -29,6 +40,11 @@ export interface ActiveMissionState {
 }
 
 interface GameState {
+  screen: GameScreen;
+  menuSubpanel: MenuSubpanel;
+  sessionId: number;
+  hasSave: boolean;
+  settings: GameSettings;
   isPaused: boolean;
   pausedAtMs: number | null;
   isPointerLocked: boolean;
@@ -53,6 +69,12 @@ interface GameState {
   activeMission: ActiveMissionState | null;
   completedMissionIds: string[];
   missionBanner: string | null;
+  startNewGame: () => void;
+  returnToMainMenu: () => void;
+  setMenuSubpanel: (panel: MenuSubpanel) => void;
+  updateSettings: (partial: Partial<GameSettings>) => void;
+  resetSettings: () => void;
+  restartActiveMission: () => void;
   setPaused: (paused: boolean) => void;
   togglePaused: () => void;
   toggleDebug: () => void;
@@ -76,7 +98,27 @@ interface GameState {
 
 const TIME_CYCLE_ORDER: TimeOfDay[] = ['golden', 'dusk', 'night'];
 
+function resetRuntimeWorld(): void {
+  worldRuntime.player = { x: 0, y: 1.5, z: 24, yaw: Math.PI };
+  worldRuntime.lastSafePlayerPos = { x: 0, y: 1.5, z: 24 };
+  worldRuntime.playerGrounded = true;
+  worldRuntime.camera = { yaw: 0, pitch: 0.24 };
+  worldRuntime.vehicle = { x: 7, y: 0.9, z: 14, yaw: 0 };
+  worldRuntime.lastSafeVehicleTransform = { x: 7, y: 0.9, z: 14, yaw: 0 };
+  worldRuntime.vehicleSpeedMs = 0;
+  worldRuntime.isVehicleOccupied = false;
+  worldRuntime.activeVehicleId = null;
+  worldRuntime.activeVehicleKind = 'cruiser';
+  worldRuntime.activeVehiclePaintColor = undefined;
+  worldRuntime.hornActive = false;
+}
+
 export const useGameStore = create<GameState>((set) => ({
+  screen: 'main-menu',
+  menuSubpanel: 'none',
+  sessionId: 1,
+  hasSave: hasSavedGame(),
+  settings: loadSettings(),
   isPaused: false,
   pausedAtMs: null,
   isPointerLocked: false,
@@ -102,16 +144,85 @@ export const useGameStore = create<GameState>((set) => ({
   completedMissionIds: [],
   missionBanner: null,
 
+  startNewGame: () => {
+    resetRuntimeWorld();
+    set((state) => ({
+      screen: 'playing',
+      menuSubpanel: 'none',
+      sessionId: state.sessionId + 1,
+      isPaused: false,
+      pausedAtMs: null,
+      mode: 'on-foot',
+      activeVehicleLabel: 'Delhi Cruiser',
+      timeOfDay: 'golden',
+      currentDistrict: 'kartavya-path',
+      districtLabel: 'Kartavya Path — Central Delhi',
+      interactionPrompt: null,
+      isSprinting: false,
+      speedKmh: 0,
+      handbrakeActive: false,
+      isHonking: false,
+      wallet: 500,
+      xp: 0,
+      discoveredLocations: ['kartavya-path'],
+      activeMission: null,
+      completedMissionIds: [],
+      missionBanner: null
+    }));
+  },
+  returnToMainMenu: () => {
+    resetRuntimeWorld();
+    set({
+      screen: 'main-menu',
+      menuSubpanel: 'none',
+      isPaused: false,
+      pausedAtMs: null,
+      mode: 'on-foot',
+      interactionPrompt: null,
+      isSprinting: false,
+      speedKmh: 0,
+      handbrakeActive: false,
+      isHonking: false,
+      activeMission: null,
+      missionBanner: null
+    });
+  },
+  setMenuSubpanel: (menuSubpanel) => set({ menuSubpanel }),
+  updateSettings: (partial) =>
+    set((state) => {
+      const next = { ...state.settings, ...partial };
+      saveSettings(next);
+      return { settings: next };
+    }),
+  resetSettings: () => {
+    const next = { ...DEFAULT_GAME_SETTINGS };
+    saveSettings(next);
+    set({ settings: next });
+  },
+  restartActiveMission: () =>
+    set((state) => {
+      if (!state.activeMission) return state;
+      return {
+        isPaused: false,
+        pausedAtMs: null,
+        activeMission: {
+          ...state.activeMission,
+          startedAtMs: Date.now()
+        },
+        missionBanner: `Mission Restarted: ${state.activeMission.title}`
+      };
+    }),
   setPaused: (isPaused) =>
     set((state) => {
-      if (state.isPaused === isPaused) return state;
+      if (state.screen !== 'playing' || state.isPaused === isPaused) return state;
       if (isPaused) {
-        return { isPaused: true, pausedAtMs: Date.now() };
+        return { isPaused: true, pausedAtMs: Date.now(), menuSubpanel: 'none' };
       }
       const pauseDelta = state.pausedAtMs !== null ? Date.now() - state.pausedAtMs : 0;
       return {
         isPaused: false,
         pausedAtMs: null,
+        menuSubpanel: 'none',
         activeMission: state.activeMission
           ? {
               ...state.activeMission,
@@ -122,14 +233,24 @@ export const useGameStore = create<GameState>((set) => ({
     }),
   togglePaused: () =>
     set((state) => {
+      if (state.screen !== 'playing') {
+        if (state.menuSubpanel !== 'none') {
+          return { menuSubpanel: 'none' };
+        }
+        return state;
+      }
+      if (state.isPaused && state.menuSubpanel !== 'none') {
+        return { menuSubpanel: 'none' };
+      }
       const nextPaused = !state.isPaused;
       if (nextPaused) {
-        return { isPaused: true, pausedAtMs: Date.now() };
+        return { isPaused: true, pausedAtMs: Date.now(), menuSubpanel: 'none' };
       }
       const pauseDelta = state.pausedAtMs !== null ? Date.now() - state.pausedAtMs : 0;
       return {
         isPaused: false,
         pausedAtMs: null,
+        menuSubpanel: 'none',
         activeMission: state.activeMission
           ? {
               ...state.activeMission,

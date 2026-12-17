@@ -38,13 +38,38 @@ export function PlayerController() {
   const moveSpeedRef = useRef(0);
   const groundedRef = useRef(true);
 
+  const screen = useGameStore((s) => s.screen);
+  const sessionId = useGameStore((s) => s.sessionId);
   const mode = useGameStore((s) => s.mode);
   const isPaused = useGameStore((s) => s.isPaused);
+  const mouseSensitivity = useGameStore((s) => s.settings.mouseSensitivity);
+  const cameraSensitivity = useGameStore((s) => s.settings.cameraSensitivity);
   const setMode = useGameStore((s) => s.setMode);
   const setDistrict = useGameStore((s) => s.setDistrict);
   const setFps = useGameStore((s) => s.setFps);
   const setSprinting = useGameStore((s) => s.setSprinting);
   const setInteractionPrompt = useGameStore((s) => s.setInteractionPrompt);
+
+  useEffect(() => {
+    const body = rigidBodyRef.current;
+    if (!body) return;
+    gameInput.clearKeys();
+    gameInput.resetLookDelta();
+    moveSpeedRef.current = 0;
+    lastDistrictId.current = 'kartavya-path';
+    lastPromptRef.current = null;
+    prevModeRef.current = 'on-foot';
+    body.setGravityScale(1, true);
+    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    body.setTranslation({ x: 0, y: 1.5, z: 24 }, true);
+    characterYawRef.current = Math.PI;
+    cameraYawRef.current = 0;
+    cameraPitchRef.current = 0.24;
+    cameraDistanceRef.current = 6.5;
+    if (characterMeshRef.current) {
+      characterMeshRef.current.rotation.y = Math.PI;
+    }
+  }, [sessionId]);
 
   useEffect(() => {
     const body = rigidBodyRef.current;
@@ -94,17 +119,23 @@ export function PlayerController() {
     }
 
     const body = rigidBodyRef.current;
+    if (screen !== 'playing') {
+      camera.position.set(0, 4.2, 32);
+      cameraLookTarget.set(0, 3.2, -95);
+      camera.lookAt(cameraLookTarget);
+      return;
+    }
     if (!body || isPaused || mode !== 'on-foot') return;
 
     const look = gameInput.consumeLookDelta();
-    cameraYawRef.current -= look.dx * 0.0032;
+    cameraYawRef.current -= look.dx * 0.0032 * mouseSensitivity;
     cameraPitchRef.current = THREE.MathUtils.clamp(
-      cameraPitchRef.current + look.dy * 0.0026,
+      cameraPitchRef.current + look.dy * 0.0026 * mouseSensitivity,
       0.06,
       1.15
     );
     cameraDistanceRef.current = THREE.MathUtils.clamp(
-      cameraDistanceRef.current + look.zoom,
+      cameraDistanceRef.current + look.zoom * cameraSensitivity,
       3.5,
       14
     );
@@ -249,7 +280,7 @@ export function PlayerController() {
       pos.z + Math.cos(cameraYawRef.current) * horizDist
     );
 
-    camera.position.lerp(desiredCameraPos, expDampAlpha(14, delta));
+    camera.position.lerp(desiredCameraPos, expDampAlpha(14 * cameraSensitivity, delta));
     cameraLookTarget.set(pos.x, pos.y + 0.9, pos.z);
     camera.lookAt(cameraLookTarget);
   });

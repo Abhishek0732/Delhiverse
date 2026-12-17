@@ -1,18 +1,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_GAME_SETTINGS } from '../game/systems/settingsStorage';
 import { useGameStore } from './gameStore';
 
-describe('gameStore pause & debug state', () => {
+describe('gameStore menu, pause, settings & mission lifecycle', () => {
   afterEach(() => {
     vi.useRealTimers();
     useGameStore.setState({
+      screen: 'main-menu',
+      menuSubpanel: 'none',
       isPaused: false,
       pausedAtMs: null,
       showDebug: false,
-      activeMission: null
+      activeMission: null,
+      settings: { ...DEFAULT_GAME_SETTINGS },
+      wallet: 500,
+      xp: 0,
+      completedMissionIds: [],
+      discoveredLocations: ['kartavya-path']
     });
   });
 
-  it('shifts active mission start time forward by pause duration upon resume', () => {
+  it('transitions cleanly between main menu, playing, and mission restart', () => {
+    expect(useGameStore.getState().screen).toBe('main-menu');
+
+    useGameStore.getState().startNewGame();
+    expect(useGameStore.getState().screen).toBe('playing');
+    expect(useGameStore.getState().isPaused).toBe(false);
+
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -27,8 +41,7 @@ describe('gameStore pause & debug state', () => {
       rewardXp: 50,
       timeLimitSec: 60
     });
-
-    const initialStart = useGameStore.getState().activeMission!.startedAtMs;
+    const firstStart = useGameStore.getState().activeMission!.startedAtMs;
 
     vi.advanceTimersByTime(5000);
     useGameStore.getState().setPaused(true);
@@ -37,11 +50,31 @@ describe('gameStore pause & debug state', () => {
     vi.advanceTimersByTime(10000);
     useGameStore.getState().setPaused(false);
     expect(useGameStore.getState().isPaused).toBe(false);
-    expect(useGameStore.getState().activeMission!.startedAtMs).toBe(initialStart + 10000);
+    expect(useGameStore.getState().activeMission!.startedAtMs).toBe(firstStart + 10000);
+
+    vi.advanceTimersByTime(4000);
+    useGameStore.getState().restartActiveMission();
+    expect(useGameStore.getState().isPaused).toBe(false);
+    expect(useGameStore.getState().activeMission!.startedAtMs).toBe(Date.now());
+
+    useGameStore.getState().returnToMainMenu();
+    expect(useGameStore.getState().screen).toBe('main-menu');
+    expect(useGameStore.getState().activeMission).toBeNull();
   });
 
-  it('toggles debug overlay state', () => {
-    expect(useGameStore.getState().showDebug).toBe(false);
+  it('updates and resets settings and closes menu subpanels on togglePaused', () => {
+    useGameStore.getState().updateSettings({ masterVolume: 0.35, graphicsQuality: 'medium' });
+    expect(useGameStore.getState().settings.masterVolume).toBe(0.35);
+    expect(useGameStore.getState().settings.graphicsQuality).toBe('medium');
+
+    useGameStore.getState().resetSettings();
+    expect(useGameStore.getState().settings).toEqual(DEFAULT_GAME_SETTINGS);
+
+    useGameStore.getState().setMenuSubpanel('settings');
+    useGameStore.getState().togglePaused();
+    expect(useGameStore.getState().menuSubpanel).toBe('none');
+    expect(useGameStore.getState().screen).toBe('main-menu');
+
     useGameStore.getState().toggleDebug();
     expect(useGameStore.getState().showDebug).toBe(true);
   });
