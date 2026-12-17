@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { expDampAlpha } from '../systems/movementMath';
 
 export interface HumanCharacterProps {
   shirtColor?: string;
@@ -67,19 +68,36 @@ export function HumanCharacter({
           ? Math.abs(Math.sin(phase)) * 0.055 * moveBlend
           : Math.sin(t * 2.1) * 0.012
         : 0.04;
-      rootRef.current.position.y = THREE.MathUtils.lerp(rootRef.current.position.y, targetY, dt * 14);
+      rootRef.current.position.y = THREE.MathUtils.lerp(
+        rootRef.current.position.y,
+        targetY,
+        expDampAlpha(14, dt)
+      );
     }
 
     if (torsoRef.current) {
       const forwardLean = !isGrounded ? 0.14 : isMoving ? 0.07 * sprintBoost * moveBlend : 0;
       const twist = isMoving && isGrounded ? Math.sin(phase) * 0.07 * moveBlend : 0;
-      torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, forwardLean, dt * 10);
-      torsoRef.current.rotation.y = THREE.MathUtils.lerp(torsoRef.current.rotation.y, twist, dt * 10);
+      const torsoAlpha = expDampAlpha(10, dt);
+      torsoRef.current.rotation.x = THREE.MathUtils.lerp(
+        torsoRef.current.rotation.x,
+        forwardLean,
+        torsoAlpha
+      );
+      torsoRef.current.rotation.y = THREE.MathUtils.lerp(
+        torsoRef.current.rotation.y,
+        twist,
+        torsoAlpha
+      );
     }
 
     if (headRef.current) {
       const idleLook = isMoving ? 0 : Math.sin(t * 0.9) * 0.08;
-      headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, idleLook, dt * 6);
+      headRef.current.rotation.y = THREE.MathUtils.lerp(
+        headRef.current.rotation.y,
+        idleLook,
+        expDampAlpha(6, dt)
+      );
     }
 
     // Leg & arm target angles (+X rotation swings limb back; -X swings forward)
@@ -121,7 +139,7 @@ export function HumanCharacter({
       rArmX = -Math.sin(t * 1.6) * 0.03;
     }
 
-    const lerpRate = dt * 14;
+    const lerpRate = expDampAlpha(14, dt);
     if (leftLegRef.current) leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, lLegX, lerpRate);
     if (rightLegRef.current) rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, rLegX, lerpRate);
     if (leftShinRef.current) leftShinRef.current.rotation.x = THREE.MathUtils.lerp(leftShinRef.current.rotation.x, lKneeX, lerpRate);

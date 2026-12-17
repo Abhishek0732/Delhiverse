@@ -335,3 +335,35 @@ body,
 .hud-button:hover {
   background: #b45309;
 }
+
+.hud-debug-panel {
+  align-self: flex-end;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e2e8f0;
+  min-width: 220px;
+}
+
+.canvas-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  background: #171412;
+  color: #f8f5ef;
+}
+
+.canvas-fallback h2 {
+  margin: 0 0 8px;
+  color: #fbbf24;
+}
+
+.canvas-fallback p {
+  margin: 4px 0;
+  color: #d6cfc4;
+}

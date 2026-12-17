@@ -25,20 +25,6 @@ export function MissionManager() {
     }
   }, [activeMission, completedMissionIds, startMission]);
 
-  // Allow starting next mission anytime with M key
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'KeyM' && !e.repeat) {
-        const state = useGameStore.getState();
-        if (!state.activeMission && !state.isPaused) {
-          state.startMission(selectNextMission(state.completedMissionIds));
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   useFrame(({ clock }) => {
     if (!activeMission || isPaused) return;
 
@@ -63,7 +49,7 @@ export function MissionManager() {
         worldRuntime.player.x,
         worldRuntime.player.z,
         activeMission.targetPos,
-        10
+        activeMission.radius
       )
     ) {
       completeActiveMission();

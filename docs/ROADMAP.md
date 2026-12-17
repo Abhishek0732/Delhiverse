@@ -1,0 +1,32 @@
+# DelhiVerse — Implementation Roadmap Status
+
+**Source Roadmap:** `DELHIVERSE_FRONTEND_ONLY_ROADMAP.md`  
+**Constraint:** Frontend-only single-player browser game. No backend server, database, accounts, or multiplayer.
+
+---
+
+## Phase Progress
+
+| Phase | Name | Status | Notes |
+|---|---|---|---|
+| 0 | Repository audit and frontend-only baseline | **Complete** | Codebase audited, tests (`21/21`) and build verified via Docker, headless Chromium render verified, `docs/PROJECT_AUDIT.md` & `docs/ARCHITECTURE.md` created. |
+| 1 | Core gameplay stability | **Complete (Pending Review)** | Centralized `InputManager`, pause/focus/editable-element gating, `Esc` + pointer-lock alignment, continuous vehicle enter/exit camera, 4-direction safe vehicle exit probes, vehicle/player ground-fall recovery, exponential frame-rate-independent damping, `activeMission.radius` + pause-aware mission timers, `F3` debug HUD, WebGL error boundary, and 29/29 unit tests passing. |
+| 2 | UI, HUD and menus | **Next** | Main menu, settings modal (real volume/sensitivity/graphics controls), fuller pause menu. |
+| 3 | World architecture and Delhi map | Pending | Separate world config/data from scene JSX, polish India Gate/Kartavya Path, expand systematically. |
+| 4 | Vehicle handling and garage | Pending | Refine handling differentiation, driving feedback, and local vehicle garage/selection. |
+| 5 | Traffic and pedestrians | Pending | Structured road graph, bounded/distance-culled AI updates, deadlock recovery. |
+| 6 | Missions and local progression | Pending | Data-driven mission types (delivery, passenger, checkpoints, exploration), one-time rewards/unlocks. |
+| 7 | Atmosphere, weather and audio | Pending | Gradual day/dusk/night transitions, optional weather, engine/ambient audio mix controls. |
+| 8 | Local save system and settings | Pending | `IndexedDB` versioned save slots + `LocalStorage` settings, New Game / Continue, backup export/import. |
+| 9 | Performance, accessibility and QA | Pending | Profile draw calls/chunk splitting/AI LOD, accessibility, full QA pass. |
+| 10 | Static deployment and repository polish | Pending | Configure Vite `base` & static asset paths, GitHub Actions CI, README polish & screenshots, remove unused placeholders if approved. |
+
+---
+
+## Phase 0 Findings Relevant to Upcoming Phases
+
+- **Unused placeholders/dependencies identified (not deleted in Phase 0):**
+  - `backend/` and `tools/` contain only `.gitkeep`.
+  - `@tanstack/react-query` is installed and mounted in `frontend/src/app/App.tsx` with zero queries.
+- **Recommended First Phase 1 Step:**
+  - Centralize keyboard/input gating around `isPaused` and focused UI elements, fix `Esc` pointer-lock/pause interaction, and add right-side exit raycast safety + `activeMission.radius` / pause-aware mission timer fixes.

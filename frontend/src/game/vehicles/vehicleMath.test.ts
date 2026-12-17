@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeVehicleExitCandidates,
   computeVehicleExitPosition,
   MAX_FORWARD_SPEED,
   MAX_REVERSE_SPEED,
@@ -55,5 +56,14 @@ describe('stepArcadeVehicle', () => {
     const exit = computeVehicleExitPosition(10, 0.8, 20, 0);
     expect(exit.x).toBeCloseTo(7.5, 5);
     expect(exit.z).toBeCloseTo(20, 5);
+  });
+
+  it('orders safe exit candidates around all four sides of a vehicle', () => {
+    const candidates = computeVehicleExitCandidates(10, 0.5, 20, 0, 1.05, 2.25);
+    expect(candidates.map((c) => c.label)).toEqual(['left', 'right', 'rear', 'front']);
+    expect(candidates[0].position.x).toBeLessThan(10);
+    expect(candidates[1].position.x).toBeGreaterThan(10);
+    expect(candidates[2].position.z).toBeGreaterThan(20);
+    expect(candidates[3].position.z).toBeLessThan(20);
   });
 });

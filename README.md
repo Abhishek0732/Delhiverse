@@ -41,6 +41,7 @@ docker compose down
 | `N` | Switch Car FM song (when driving) |
 | `U` | Mute / unmute music & audio |
 | `Mouse / Wheel` | Orbit camera & zoom |
+| `F3` | Toggle debug telemetry overlay (FPS, coordinates, vehicle) |
 | `Esc` | Release mouse / toggle pause |
 
 ## Audio Attribution

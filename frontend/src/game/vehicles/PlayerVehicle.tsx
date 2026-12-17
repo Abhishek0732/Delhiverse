@@ -4,20 +4,23 @@ import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-th
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
 import { resolveObstacleVelocity } from '../physics/obstacleGuard';
-import { InputManager } from '../systems/InputManager';
-import { resolveCentralDelhiDistrict } from '../systems/movementMath';
+import { gameInput } from '../systems/InputManager';
+import {
+  expDampAlpha,
+  resolveCentralDelhiDistrict,
+  shortestAngleDiff
+} from '../systems/movementMath';
 import { worldRuntime } from '../systems/worldRuntime';
 import { VEHICLE_SPECS } from './vehicleCatalog';
 import { VehicleMesh } from './VehicleMesh';
-import { computeVehicleExitPosition, stepArcadeVehicle } from './vehicleMath';
+import { computeVehicleExitCandidates, stepArcadeVehicle } from './vehicleMath';
 
 function ActiveVehicleBody() {
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const chassisGroupRef = useRef<THREE.Group>(null);
 
-  const { camera, gl } = useThree();
+  const { camera } = useThree();
   const { rapier, world } = useRapier();
-  const inputManager = useMemo(() => new InputManager(), []);
 
   const spec = VEHICLE_SPECS[worldRuntime.activeVehicleKind];
   const paintColor = worldRuntime.activeVehiclePaintColor;
@@ -34,8 +37,8 @@ function ActiveVehicleBody() {
   const forwardSpeedRef = useRef(0);
   const yawRef = useRef(initialTransform.yaw);
   const steerAngleRef = useRef(0);
-  const cameraYawOffsetRef = useRef(0);
-  const cameraPitchRef = useRef(0.28);
+  const cameraYawOffsetRef = useRef(shortestAngleDiff(initialTransform.yaw, worldRuntime.camera.yaw));
+  const cameraPitchRef = useRef(THREE.MathUtils.clamp(worldRuntime.camera.pitch, 0.12, 0.95));
   const cameraDistRef = useRef(spec.cameraDist);
   const lastLookTimeRef = useRef(0);
   const lastTelemetryRef = useRef({ time: 0, kmh: -1, brake: false });
@@ -54,18 +57,35 @@ function ActiveVehicleBody() {
   const setInteractionPrompt = useGameStore((s) => s.setInteractionPrompt);
 
   useEffect(() => {
-    const detach = inputManager.attach(gl.domElement);
-    return () => {
-      detach();
-    };
-  }, [gl.domElement, inputManager]);
+    worldRuntime.lastSafeVehicleTransform = { ...initialTransform };
+  }, [initialTransform]);
 
   useFrame(({ clock }, rawDelta) => {
     const body = rigidBodyRef.current;
     if (!body || isPaused) return;
 
-    const delta = Math.min(rawDelta, 0.05);
-    const pos = body.translation();
+    const delta = Math.min(Math.max(rawDelta, 0), 0.05);
+    let pos = body.translation();
+
+    // Auto-recover if vehicle ever drops below the world ground plane
+    if (pos.y < -5) {
+      const safe = worldRuntime.lastSafeVehicleTransform;
+      forwardSpeedRef.current = 0;
+      steerAngleRef.current = 0;
+      yawRef.current = safe.yaw;
+      bodyQuat.setFromAxisAngle(yAxis, safe.yaw);
+      body.setRotation(bodyQuat, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setTranslation({ x: safe.x, y: Math.max(0.5, safe.y + 0.35), z: safe.z }, true);
+      pos = body.translation();
+    } else if (pos.y >= -0.2 && pos.y <= 3.0) {
+      worldRuntime.lastSafeVehicleTransform = {
+        x: pos.x,
+        y: Math.max(0.2, pos.y),
+        z: pos.z,
+        yaw: yawRef.current
+      };
+    }
 
     worldRuntime.vehicle.x = pos.x;
     worldRuntime.vehicle.y = pos.y;
@@ -73,8 +93,8 @@ function ActiveVehicleBody() {
     worldRuntime.vehicle.yaw = yawRef.current;
     worldRuntime.vehicleSpeedMs = forwardSpeedRef.current;
 
-    const input = inputManager.getSnapshot();
-    const look = inputManager.consumeLookDelta();
+    const input = gameInput.getSnapshot();
+    const look = gameInput.consumeLookDelta();
 
     if (Math.abs(look.dx) > 0.5 || Math.abs(look.dy) > 0.5) {
       lastLookTimeRef.current = clock.getElapsedTime();
@@ -98,33 +118,58 @@ function ActiveVehicleBody() {
       cameraYawOffsetRef.current *= Math.exp(-2.2 * delta);
     }
 
-    // Reset/recovery if stuck
+    worldRuntime.camera.yaw = yawRef.current + cameraYawOffsetRef.current;
+    worldRuntime.camera.pitch = cameraPitchRef.current;
+
+    // Reset/recovery if stuck or fallen
     if (input.reset) {
       forwardSpeedRef.current = 0;
-      body.setTranslation({ x: pos.x, y: 1.0, z: pos.z }, true);
+      steerAngleRef.current = 0;
+      const useSafeFallback = pos.y < -1 || pos.y > 4;
+      const targetPos = useSafeFallback
+        ? {
+            x: worldRuntime.lastSafeVehicleTransform.x,
+            y: Math.max(0.6, worldRuntime.lastSafeVehicleTransform.y + 0.4),
+            z: worldRuntime.lastSafeVehicleTransform.z
+          }
+        : { x: pos.x, y: Math.max(0.8, pos.y + 0.35), z: pos.z };
+      if (useSafeFallback) {
+        yawRef.current = worldRuntime.lastSafeVehicleTransform.yaw;
+      }
+      bodyQuat.setFromAxisAngle(yAxis, yawRef.current);
+      body.setRotation(bodyQuat, true);
+      body.setTranslation(targetPos, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      pos = body.translation();
     }
 
-    // Exit current vehicle back onto the street and leave it parked here
+    // Exit current vehicle onto a raycast-verified safe position and leave it parked here
     if (input.interact) {
-      const sideOffset = spec.halfExtents[0] + 1.4;
-      const leftExit = computeVehicleExitPosition(pos.x, pos.y, pos.z, yawRef.current, sideOffset);
-      const leftRay = new rapier.Ray(
-        {
-          x: pos.x - Math.cos(yawRef.current) * (spec.halfExtents[0] + 0.12),
-          y: pos.y + 0.8,
-          z: pos.z + Math.sin(yawRef.current) * (spec.halfExtents[0] + 0.12)
-        },
-        { x: -Math.cos(yawRef.current), y: 0, z: Math.sin(yawRef.current) }
+      const candidates = computeVehicleExitCandidates(
+        pos.x,
+        pos.y,
+        pos.z,
+        yawRef.current,
+        spec.halfExtents[0],
+        spec.halfExtents[2]
       );
-      const exitBlocked = world.castRay(leftRay, 1.5, true) !== null;
-      const exitPos = exitBlocked
-        ? {
-            x: pos.x + Math.cos(yawRef.current) * sideOffset,
-            y: Math.max(1.25, pos.y + 0.4),
-            z: pos.z - Math.sin(yawRef.current) * sideOffset
-          }
-        : leftExit;
+
+      let exitPos: { x: number; y: number; z: number } | null = null;
+      for (const candidate of candidates) {
+        const ray = new rapier.Ray(candidate.rayOrigin, candidate.rayDir);
+        if (world.castRay(ray, candidate.rayDistance, true) === null) {
+          exitPos = candidate.position;
+          break;
+        }
+      }
+      if (!exitPos) {
+        // Fallback onto vehicle roof clearance if surrounded on all four sides
+        exitPos = {
+          x: pos.x,
+          y: Math.max(1.5, pos.y + spec.halfExtents[1] * 2 + 0.6),
+          z: pos.z
+        };
+      }
 
       // Return vehicle to the shared world pool parked at its new location
       const targetRecord = worldRuntime.vehicles.find(
@@ -140,6 +185,8 @@ function ActiveVehicleBody() {
         targetRecord.hiddenWhileDriven = false;
       }
 
+      worldRuntime.camera.yaw = yawRef.current + cameraYawOffsetRef.current;
+      worldRuntime.camera.pitch = cameraPitchRef.current;
       worldRuntime.player.x = exitPos.x;
       worldRuntime.player.y = exitPos.y;
       worldRuntime.player.z = exitPos.z;
@@ -245,15 +292,16 @@ function ActiveVehicleBody() {
       const targetRoll = -step.steerAngle * Math.min(1, Math.abs(nextSpeed) / 14) * 0.08;
       const targetPitch =
         input.forward && nextSpeed > 0 ? -0.025 : input.backward || input.jump ? 0.03 : 0;
+      const chassisAlpha = expDampAlpha(8, delta);
       chassisGroupRef.current.rotation.z = THREE.MathUtils.lerp(
         chassisGroupRef.current.rotation.z,
         targetRoll,
-        delta * 8
+        chassisAlpha
       );
       chassisGroupRef.current.rotation.x = THREE.MathUtils.lerp(
         chassisGroupRef.current.rotation.x,
         targetPitch,
-        delta * 8
+        chassisAlpha
       );
     }
 
@@ -286,7 +334,7 @@ function ActiveVehicleBody() {
       pos.z + Math.cos(camYaw) * horiz
     );
 
-    camera.position.lerp(desiredCamPos, 1 - Math.exp(-12 * delta));
+    camera.position.lerp(desiredCamPos, expDampAlpha(12, delta));
     lookTarget.set(pos.x, pos.y + spec.cameraHeight * 0.75, pos.z);
     camera.lookAt(lookTarget);
   });

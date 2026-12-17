@@ -21,6 +21,7 @@ export interface ActiveMissionState {
   description: string;
   targetLabel: string;
   targetPos: [number, number, number];
+  radius: number;
   rewardRupees: number;
   rewardXp: number;
   timeLimitSec: number | null;
@@ -29,7 +30,9 @@ export interface ActiveMissionState {
 
 interface GameState {
   isPaused: boolean;
+  pausedAtMs: number | null;
   isPointerLocked: boolean;
+  showDebug: boolean;
   mode: PlayerMode;
   activeVehicleLabel: string;
   timeOfDay: TimeOfDay;
@@ -52,6 +55,7 @@ interface GameState {
   missionBanner: string | null;
   setPaused: (paused: boolean) => void;
   togglePaused: () => void;
+  toggleDebug: () => void;
   setPointerLocked: (locked: boolean) => void;
   setMode: (mode: PlayerMode, vehicleLabel?: string) => void;
   cycleTimeOfDay: () => void;
@@ -74,7 +78,9 @@ const TIME_CYCLE_ORDER: TimeOfDay[] = ['golden', 'dusk', 'night'];
 
 export const useGameStore = create<GameState>((set) => ({
   isPaused: false,
+  pausedAtMs: null,
   isPointerLocked: false,
+  showDebug: false,
   mode: 'on-foot',
   activeVehicleLabel: 'Delhi Cruiser',
   timeOfDay: 'golden',
@@ -96,8 +102,43 @@ export const useGameStore = create<GameState>((set) => ({
   completedMissionIds: [],
   missionBanner: null,
 
-  setPaused: (isPaused) => set({ isPaused }),
-  togglePaused: () => set((state) => ({ isPaused: !state.isPaused })),
+  setPaused: (isPaused) =>
+    set((state) => {
+      if (state.isPaused === isPaused) return state;
+      if (isPaused) {
+        return { isPaused: true, pausedAtMs: Date.now() };
+      }
+      const pauseDelta = state.pausedAtMs !== null ? Date.now() - state.pausedAtMs : 0;
+      return {
+        isPaused: false,
+        pausedAtMs: null,
+        activeMission: state.activeMission
+          ? {
+              ...state.activeMission,
+              startedAtMs: state.activeMission.startedAtMs + pauseDelta
+            }
+          : null
+      };
+    }),
+  togglePaused: () =>
+    set((state) => {
+      const nextPaused = !state.isPaused;
+      if (nextPaused) {
+        return { isPaused: true, pausedAtMs: Date.now() };
+      }
+      const pauseDelta = state.pausedAtMs !== null ? Date.now() - state.pausedAtMs : 0;
+      return {
+        isPaused: false,
+        pausedAtMs: null,
+        activeMission: state.activeMission
+          ? {
+              ...state.activeMission,
+              startedAtMs: state.activeMission.startedAtMs + pauseDelta
+            }
+          : null
+      };
+    }),
+  toggleDebug: () => set((state) => ({ showDebug: !state.showDebug })),
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
   setMode: (mode, vehicleLabel) =>
     set((state) => ({

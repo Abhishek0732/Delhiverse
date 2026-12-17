@@ -37,8 +37,13 @@ export type SignalPhase = 'ns-green' | 'ns-amber' | 'ew-green' | 'ew-amber';
  */
 export const worldRuntime = {
   player: { x: 0, y: 1.5, z: 24, yaw: Math.PI } as RuntimeTransform,
+  lastSafePlayerPos: { x: 0, y: 1.5, z: 24 },
+  playerGrounded: true,
+  /** Shared camera orientation preserved across on-foot / driving transitions */
+  camera: { yaw: 0, pitch: 0.24 },
   /** Current transform of the player-driven vehicle (or nearest/last active vehicle) */
   vehicle: { x: 7, y: 0.9, z: 14, yaw: 0 } as RuntimeTransform,
+  lastSafeVehicleTransform: { x: 7, y: 0.9, z: 14, yaw: 0 } as RuntimeTransform,
   vehicleSpeedMs: 0,
   isVehicleOccupied: false,
   activeVehicleId: null as string | null,

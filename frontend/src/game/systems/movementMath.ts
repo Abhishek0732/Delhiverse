@@ -53,10 +53,25 @@ export function computeCameraRelativeMovement(
 }
 
 /**
+ * Returns the signed shortest angular difference (to - from) in [-PI, PI].
+ */
+export function shortestAngleDiff(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/**
+ * Computes a frame-rate-independent exponential smoothing factor in [0, 1].
+ */
+export function expDampAlpha(rate: number, dt: number): number {
+  if (dt <= 0 || rate <= 0) return 0;
+  return 1 - Math.exp(-rate * dt);
+}
+
+/**
  * Smoothly interpolates between two angles in radians along the shortest arc.
  */
 export function lerpAngle(current: number, target: number, alpha: number): number {
-  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  const diff = shortestAngleDiff(current, target);
   return current + diff * Math.min(1, Math.max(0, alpha));
 }
 

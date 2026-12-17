@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
-import { lerpAngle } from '../systems/movementMath';
+import { expDampAlpha, lerpAngle } from '../systems/movementMath';
 import { worldRuntime, type WorldVehicleRecord } from '../systems/worldRuntime';
 import { VEHICLE_SPECS, type VehicleKind } from '../vehicles/vehicleCatalog';
 import { VehicleMesh } from '../vehicles/VehicleMesh';
@@ -203,7 +203,7 @@ export function TrafficSystem() {
         const dirX = distToTarget > 0.01 ? dx / distToTarget : -Math.sin(v.yaw);
         const dirZ = distToTarget > 0.01 ? dz / distToTarget : -Math.cos(v.yaw);
         const targetYaw = Math.atan2(-dirX, -dirZ);
-        v.yaw = lerpAngle(v.yaw, targetYaw, dt * 6);
+        v.yaw = lerpAngle(v.yaw, targetYaw, expDampAlpha(6, dt));
 
         let shouldYield = isBlockedByTrafficLight(v.x, v.z, dirX, dirZ);
 
@@ -233,7 +233,7 @@ export function TrafficSystem() {
         }
 
         const targetSpeed = shouldYield ? 0 : v.maxSpeed;
-        v.speed = THREE.MathUtils.lerp(v.speed, targetSpeed, dt * (shouldYield ? 8 : 2.5));
+        v.speed = THREE.MathUtils.lerp(v.speed, targetSpeed, expDampAlpha(shouldYield ? 8 : 2.5, dt));
 
         v.x += dirX * v.speed * dt;
         v.z += dirZ * v.speed * dt;

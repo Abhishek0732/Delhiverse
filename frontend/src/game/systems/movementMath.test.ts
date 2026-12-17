@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeCameraRelativeMovement,
+  expDampAlpha,
   lerpAngle,
   resolveCentralDelhiDistrict,
+  shortestAngleDiff,
   SPRINT_SPEED,
   WALK_SPEED
 } from './movementMath';
@@ -37,10 +39,17 @@ describe('computeCameraRelativeMovement', () => {
   });
 });
 
-describe('lerpAngle', () => {
+describe('lerpAngle & exponential damping', () => {
   it('takes the shortest path across PI/-PI boundary', () => {
     const result = lerpAngle(Math.PI - 0.1, -Math.PI + 0.1, 0.5);
     expect(Math.abs(Math.abs(result) - Math.PI)).toBeLessThan(0.05);
+    expect(shortestAngleDiff(Math.PI - 0.1, -Math.PI + 0.1)).toBeCloseTo(0.2, 5);
+  });
+
+  it('produces frame-rate-independent damping regardless of sub-stepping', () => {
+    const singleStep = 1 - expDampAlpha(10, 0.1);
+    const twoHalfSteps = (1 - expDampAlpha(10, 0.05)) * (1 - expDampAlpha(10, 0.05));
+    expect(singleStep).toBeCloseTo(twoHalfSteps, 6);
   });
 });
 

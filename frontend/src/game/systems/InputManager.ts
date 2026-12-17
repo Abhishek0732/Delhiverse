@@ -9,8 +9,46 @@ export interface InputSnapshot {
   reset: boolean;
 }
 
+export interface HotkeyHandlers {
+  onTogglePause?: () => void;
+  onCycleTime?: () => void;
+  onStartMission?: () => void;
+  onNextRadio?: () => void;
+  onToggleMute?: () => void;
+  onHornStart?: () => void;
+  onHornStop?: () => void;
+  onToggleDebug?: () => void;
+  onUserGesture?: () => void;
+}
+
+export interface KeyEventLike {
+  code: string;
+  repeat?: boolean;
+  target?: unknown;
+  preventDefault?: () => void;
+}
+
 /**
- * Tracks keyboard and mouse state outside React state so frame updates stay allocation-free.
+ * Returns true when focus or event target belongs to a text/form input element
+ * so typing in menus or overlays never triggers gameplay movement.
+ */
+export function isEditableTarget(target: unknown): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { tagName?: string; isContentEditable?: boolean };
+  if (el.isContentEditable) return true;
+  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function isButtonElement(target: unknown): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { tagName?: string };
+  return typeof el.tagName === 'string' && el.tagName.toUpperCase() === 'BUTTON';
+}
+
+/**
+ * Centralized keyboard and mouse manager so all gameplay controls, hotkeys,
+ * pause gating, and focus-loss key clearing live in one place.
  */
 export class InputManager {
   private keys = new Set<string>();
@@ -21,10 +59,15 @@ export class InputManager {
   private lookDeltaY = 0;
   private zoomDelta = 0;
   private isDragging = false;
+  private paused = false;
+  private lastPointerUnlockAt = 0;
   private targetElement: HTMLElement | null = null;
+  private detachCurrent: (() => void) | null = null;
+  private hotkeys: HotkeyHandlers = {};
 
-  private readonly onKeyDownBound = (e: KeyboardEvent) => this.handleKeyDown(e);
-  private readonly onKeyUpBound = (e: KeyboardEvent) => this.handleKeyUp(e);
+  private readonly onKeyDownBound = (e: KeyboardEvent) =>
+    this.processKeyDown(e, typeof document !== 'undefined' ? document.activeElement : null);
+  private readonly onKeyUpBound = (e: KeyboardEvent) => this.processKeyUp(e);
   private readonly onMouseMoveBound = (e: MouseEvent) => this.handleMouseMove(e);
   private readonly onMouseDownBound = (e: MouseEvent) => this.handleMouseDown(e);
   private readonly onMouseUpBound = () => {
@@ -32,9 +75,37 @@ export class InputManager {
   };
   private readonly onWheelBound = (e: WheelEvent) => this.handleWheel(e);
   private readonly onBlurBound = () => this.clearKeys();
+  private readonly onVisibilityChangeBound = () => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.clearKeys();
+    }
+  };
+
+  setHotkeys(handlers: HotkeyHandlers): void {
+    this.hotkeys = handlers;
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      this.clearKeys();
+      this.resetLookDelta();
+    }
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  notifyPointerUnlocked(nowMs = Date.now()): void {
+    this.lastPointerUnlockAt = nowMs;
+  }
 
   attach(element: HTMLElement): () => void {
+    this.detachCurrent?.();
     this.targetElement = element;
+
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
     window.addEventListener('mousemove', this.onMouseMoveBound);
@@ -42,8 +113,9 @@ export class InputManager {
     window.addEventListener('mouseup', this.onMouseUpBound);
     element.addEventListener('wheel', this.onWheelBound, { passive: true });
     window.addEventListener('blur', this.onBlurBound);
+    document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
 
-    return () => {
+    const detach = () => {
       window.removeEventListener('keydown', this.onKeyDownBound);
       window.removeEventListener('keyup', this.onKeyUpBound);
       window.removeEventListener('mousemove', this.onMouseMoveBound);
@@ -51,20 +123,49 @@ export class InputManager {
       window.removeEventListener('mouseup', this.onMouseUpBound);
       element.removeEventListener('wheel', this.onWheelBound);
       window.removeEventListener('blur', this.onBlurBound);
+      document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
       this.targetElement = null;
+      this.detachCurrent = null;
       this.clearKeys();
+      this.resetLookDelta();
     };
+
+    this.detachCurrent = detach;
+    return detach;
   }
 
   clearKeys(): void {
+    const hadHorn = this.keys.has('KeyH');
     this.keys.clear();
     this.jumpQueued = false;
     this.interactQueued = false;
     this.resetQueued = false;
     this.isDragging = false;
+    if (hadHorn) {
+      this.hotkeys.onHornStop?.();
+    }
+  }
+
+  resetLookDelta(): void {
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
+    this.zoomDelta = 0;
   }
 
   getSnapshot(): InputSnapshot {
+    if (this.paused) {
+      return {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        sprint: false,
+        jump: false,
+        interact: false,
+        reset: false
+      };
+    }
+
     const snapshot: InputSnapshot = {
       forward: this.keys.has('KeyW') || this.keys.has('ArrowUp'),
       backward: this.keys.has('KeyS') || this.keys.has('ArrowDown'),
@@ -82,41 +183,80 @@ export class InputManager {
   }
 
   consumeLookDelta(): { dx: number; dy: number; zoom: number } {
+    if (this.paused) {
+      this.resetLookDelta();
+      return { dx: 0, dy: 0, zoom: 0 };
+    }
+
     const result = {
       dx: this.lookDeltaX,
       dy: this.lookDeltaY,
       zoom: this.zoomDelta
     };
-    this.lookDeltaX = 0;
-    this.lookDeltaY = 0;
-    this.zoomDelta = 0;
+    this.resetLookDelta();
     return result;
   }
 
-  private handleKeyDown(e: KeyboardEvent): void {
-    if (e.code === 'Space' && !e.repeat) {
-      this.jumpQueued = true;
+  processKeyDown(e: KeyEventLike, activeElement: unknown = null, nowMs = Date.now()): void {
+    if (isEditableTarget(e.target) || isEditableTarget(activeElement)) {
+      return;
     }
-    if (e.code === 'KeyE' && !e.repeat) {
-      this.interactQueued = true;
+
+    if (e.code === 'Escape') {
+      if (!e.repeat && nowMs - this.lastPointerUnlockAt > 180) {
+        this.hotkeys.onTogglePause?.();
+      }
+      return;
     }
-    if (e.code === 'KeyR' && !e.repeat) {
-      this.resetQueued = true;
+
+    if (e.code === 'F3' && !e.repeat) {
+      e.preventDefault?.();
+      this.hotkeys.onToggleDebug?.();
+      return;
     }
+
+    if (this.paused) {
+      return;
+    }
+
+    // Prevent Space from re-triggering a previously clicked HUD button during gameplay
+    if (e.code === 'Space' && (isButtonElement(e.target) || isButtonElement(activeElement))) {
+      e.preventDefault?.();
+    }
+
+    this.hotkeys.onUserGesture?.();
+
+    if (!e.repeat) {
+      if (e.code === 'Space') this.jumpQueued = true;
+      if (e.code === 'KeyE') this.interactQueued = true;
+      if (e.code === 'KeyR') this.resetQueued = true;
+      if (e.code === 'KeyT') this.hotkeys.onCycleTime?.();
+      if (e.code === 'KeyM') this.hotkeys.onStartMission?.();
+      if (e.code === 'KeyN') this.hotkeys.onNextRadio?.();
+      if (e.code === 'KeyU') this.hotkeys.onToggleMute?.();
+      if (e.code === 'KeyH') this.hotkeys.onHornStart?.();
+    }
+
     this.keys.add(e.code);
   }
 
-  private handleKeyUp(e: KeyboardEvent): void {
+  processKeyUp(e: KeyEventLike): void {
+    const hadHorn = this.keys.has('KeyH');
     this.keys.delete(e.code);
+    if (e.code === 'KeyH' && hadHorn) {
+      this.hotkeys.onHornStop?.();
+    }
   }
 
   private handleMouseDown(e: MouseEvent): void {
+    if (this.paused) return;
     if (e.button === 0 || e.button === 2) {
       this.isDragging = true;
     }
   }
 
   private handleMouseMove(e: MouseEvent): void {
+    if (this.paused) return;
     const pointerLocked = document.pointerLockElement === this.targetElement;
     if (pointerLocked || this.isDragging) {
       this.lookDeltaX += e.movementX;
@@ -125,6 +265,9 @@ export class InputManager {
   }
 
   private handleWheel(e: WheelEvent): void {
+    if (this.paused) return;
     this.zoomDelta += Math.sign(e.deltaY) * 0.65;
   }
 }
+
+export const gameInput = new InputManager();

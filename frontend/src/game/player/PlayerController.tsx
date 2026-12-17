@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
-import { InputManager } from '../systems/InputManager';
+import { gameInput } from '../systems/InputManager';
 import { resolveObstacleVelocity } from '../physics/obstacleGuard';
 import {
   computeCameraRelativeMovement,
+  expDampAlpha,
   lerpAngle,
   resolveCentralDelhiDistrict
 } from '../systems/movementMath';
@@ -19,10 +20,9 @@ const JUMP_VELOCITY = 8.4;
 export function PlayerController() {
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const characterMeshRef = useRef<THREE.Group>(null);
-  const { camera, gl } = useThree();
+  const { camera } = useThree();
   const { rapier, world } = useRapier();
 
-  const inputManager = useMemo(() => new InputManager(), []);
   const cameraYawRef = useRef(0);
   const cameraPitchRef = useRef(0.24);
   const cameraDistanceRef = useRef(6.5);
@@ -47,21 +47,22 @@ export function PlayerController() {
   const setInteractionPrompt = useGameStore((s) => s.setInteractionPrompt);
 
   useEffect(() => {
-    const detach = inputManager.attach(gl.domElement);
-    return detach;
-  }, [gl.domElement, inputManager]);
-
-  useEffect(() => {
     const body = rigidBodyRef.current;
     if (!body) return;
 
     if (mode === 'driving' && prevModeRef.current === 'on-foot') {
       // Park player collider safely out of the way while inside the car
+      moveSpeedRef.current = 0;
+      if (lastSprintState.current) {
+        lastSprintState.current = false;
+        setSprinting(false);
+      }
       body.setGravityScale(0, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       body.setTranslation({ x: worldRuntime.vehicle.x, y: -30, z: worldRuntime.vehicle.z }, true);
     } else if (mode === 'on-foot' && prevModeRef.current === 'driving') {
-      inputManager.clearKeys();
+      gameInput.clearKeys();
+      gameInput.resetLookDelta();
       body.setGravityScale(1, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       body.setTranslation(
@@ -69,14 +70,18 @@ export function PlayerController() {
         true
       );
       characterYawRef.current = worldRuntime.player.yaw;
-      cameraYawRef.current = worldRuntime.player.yaw;
+      if (characterMeshRef.current) {
+        characterMeshRef.current.rotation.y = characterYawRef.current;
+      }
+      cameraYawRef.current = worldRuntime.camera.yaw;
+      cameraPitchRef.current = THREE.MathUtils.clamp(worldRuntime.camera.pitch, 0.06, 1.15);
     }
 
     prevModeRef.current = mode;
-  }, [mode, inputManager]);
+  }, [mode, setSprinting]);
 
   useFrame((_, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.05);
+    const delta = Math.min(Math.max(rawDelta, 0), 0.05);
 
     // Update FPS readout every 0.5 seconds without per-frame React state churn
     fpsAccum.current.frames += 1;
@@ -91,7 +96,7 @@ export function PlayerController() {
     const body = rigidBodyRef.current;
     if (!body || isPaused || mode !== 'on-foot') return;
 
-    const look = inputManager.consumeLookDelta();
+    const look = gameInput.consumeLookDelta();
     cameraYawRef.current -= look.dx * 0.0032;
     cameraPitchRef.current = THREE.MathUtils.clamp(
       cameraPitchRef.current + look.dy * 0.0026,
@@ -103,9 +108,20 @@ export function PlayerController() {
       3.5,
       14
     );
+    worldRuntime.camera.yaw = cameraYawRef.current;
+    worldRuntime.camera.pitch = cameraPitchRef.current;
 
-    const input = inputManager.getSnapshot();
-    const pos = body.translation();
+    const input = gameInput.getSnapshot();
+    let pos = body.translation();
+
+    // Prevent falling forever if the player ever clips below the world plane
+    if (pos.y < -5) {
+      const safe = worldRuntime.lastSafePlayerPos;
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setTranslation({ x: safe.x, y: Math.max(1.5, safe.y + 0.5), z: safe.z }, true);
+      pos = body.translation();
+    }
+
     const currentVel = body.linvel();
 
     // Update shared player transform for minimap, missions, and vehicle proximity
@@ -147,6 +163,9 @@ export function PlayerController() {
     );
     const groundHit = world.castRay(groundRay, 0.22, true);
     const isGrounded = groundHit !== null && currentVel.y <= 0.5;
+    if (isGrounded && pos.y >= -0.5) {
+      worldRuntime.lastSafePlayerPos = { x: pos.x, y: pos.y, z: pos.z };
+    }
 
     const move = computeCameraRelativeMovement(input, cameraYawRef.current);
     let vx = move.vx;
@@ -192,6 +211,7 @@ export function PlayerController() {
 
     moveSpeedRef.current = Math.hypot(vx, vz);
     groundedRef.current = isGrounded;
+    worldRuntime.playerGrounded = isGrounded;
     const nextVy = input.jump && isGrounded ? JUMP_VELOCITY : currentVel.y;
 
     body.setLinvel({ x: vx, y: nextVy, z: vz }, true);
@@ -203,7 +223,11 @@ export function PlayerController() {
     }
 
     if (move.targetYaw !== null && characterMeshRef.current) {
-      characterYawRef.current = lerpAngle(characterYawRef.current, move.targetYaw, delta * 12);
+      characterYawRef.current = lerpAngle(
+        characterYawRef.current,
+        move.targetYaw,
+        expDampAlpha(12, delta)
+      );
       characterMeshRef.current.rotation.y = characterYawRef.current;
     }
 
@@ -225,7 +249,7 @@ export function PlayerController() {
       pos.z + Math.cos(cameraYawRef.current) * horizDist
     );
 
-    camera.position.lerp(desiredCameraPos, 1 - Math.exp(-14 * delta));
+    camera.position.lerp(desiredCameraPos, expDampAlpha(14, delta));
     cameraLookTarget.set(pos.x, pos.y + 0.9, pos.z);
     camera.lookAt(cameraLookTarget);
   });

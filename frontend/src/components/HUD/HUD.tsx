@@ -2,8 +2,18 @@ import { useEffect, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import { CAR_RADIO_TRACKS } from '../../game/audio/musicTracks';
 import { selectNextMission } from '../../game/missions/missionDefs';
+import { worldRuntime } from '../../game/systems/worldRuntime';
 import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
 import { Minimap } from '../Map/Minimap';
+
+interface DebugTelemetry {
+  x: number;
+  y: number;
+  z: number;
+  yawDeg: number;
+  grounded: boolean;
+  speedMs: number;
+}
 
 const TIME_LABELS: Record<TimeOfDay, string> = {
   golden: 'Golden Hour',
@@ -14,9 +24,11 @@ const TIME_LABELS: Record<TimeOfDay, string> = {
 export function HUD() {
   const isPaused = useGameStore((s) => s.isPaused);
   const isPointerLocked = useGameStore((s) => s.isPointerLocked);
+  const showDebug = useGameStore((s) => s.showDebug);
   const mode = useGameStore((s) => s.mode);
   const activeVehicleLabel = useGameStore((s) => s.activeVehicleLabel);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const currentDistrict = useGameStore((s) => s.currentDistrict);
   const districtLabel = useGameStore((s) => s.districtLabel);
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
   const fps = useGameStore((s) => s.fps);
@@ -42,6 +54,14 @@ export function HUD() {
   const currentTrack = CAR_RADIO_TRACKS[radioTrackIndex % CAR_RADIO_TRACKS.length];
 
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
+  const [debugInfo, setDebugInfo] = useState<DebugTelemetry>({
+    x: 0,
+    y: 1.5,
+    z: 24,
+    yawDeg: 180,
+    grounded: true,
+    speedMs: 0
+  });
 
   // Auto-dismiss mission feedback toast after 4 seconds
   useEffect(() => {
@@ -50,7 +70,7 @@ export function HUD() {
     return () => window.clearTimeout(timer);
   }, [missionBanner, clearMissionBanner]);
 
-  // Update mission countdown display once per 250ms when timed
+  // Update mission countdown display once per 250ms while unpaused
   useEffect(() => {
     if (!activeMission || activeMission.timeLimitSec === null) {
       setRemainingSec(null);
@@ -61,9 +81,29 @@ export function HUD() {
       setRemainingSec(Math.max(0, Math.ceil(activeMission.timeLimitSec! - elapsed)));
     };
     updateTimer();
+    if (isPaused) return;
     const id = window.setInterval(updateTimer, 250);
     return () => window.clearInterval(id);
-  }, [activeMission]);
+  }, [activeMission, isPaused]);
+
+  // Sample debug telemetry at 10 Hz only when the F3 debug panel is enabled
+  useEffect(() => {
+    if (!showDebug) return;
+    const sample = () => {
+      const src = mode === 'driving' ? worldRuntime.vehicle : worldRuntime.player;
+      setDebugInfo({
+        x: src.x,
+        y: src.y,
+        z: src.z,
+        yawDeg: Math.round((src.yaw * 180) / Math.PI),
+        grounded: worldRuntime.playerGrounded,
+        speedMs: mode === 'driving' ? worldRuntime.vehicleSpeedMs : 0
+      });
+    };
+    sample();
+    const id = window.setInterval(sample, 100);
+    return () => window.clearInterval(id);
+  }, [showDebug, mode]);
 
   return (
     <div className="hud-overlay">
@@ -107,7 +147,10 @@ export function HUD() {
           <button
             type="button"
             className="hud-mute-btn"
-            onClick={toggleMuted}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              toggleMuted();
+            }}
             title="Toggle Music & Audio [U]"
           >
             {isMuted ? 'MUTED [U]' : 'MUSIC ON [U]'}
@@ -121,6 +164,27 @@ export function HUD() {
           </span>
         </div>
       </div>
+
+      {showDebug && (
+        <div className="hud-card hud-debug-panel">
+          <div className="hud-eyebrow">DEBUG [F3]</div>
+          <div>FPS: {fps}</div>
+          <div>
+            Mode: {mode}
+            {mode === 'driving' ? ` (${activeVehicleLabel})` : ''}
+          </div>
+          <div>
+            Pos: {debugInfo.x.toFixed(1)}, {debugInfo.y.toFixed(2)}, {debugInfo.z.toFixed(1)}
+          </div>
+          <div>
+            Yaw: {debugInfo.yawDeg}° •{' '}
+            {mode === 'driving'
+              ? `Speed: ${debugInfo.speedMs.toFixed(1)} m/s`
+              : `Grounded: ${debugInfo.grounded ? 'yes' : 'no'}`}
+          </div>
+          <div>District: {currentDistrict}</div>
+        </div>
+      )}
 
       {/* Center banners & prompts */}
       <div className="hud-center-stack">
@@ -212,7 +276,10 @@ export function HUD() {
                 <button
                   type="button"
                   className="hud-radio-next"
-                  onClick={() => nextRadioTrack()}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    nextRadioTrack();
+                  }}
                 >
                   Next Track [N]
                 </button>
@@ -229,7 +296,10 @@ export function HUD() {
               <button
                 type="button"
                 className="hud-button hud-action-btn"
-                onClick={() => startMission(selectNextMission(completedMissionIds))}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  startMission(selectNextMission(completedMissionIds));
+                }}
               >
                 Start Next Mission [M]
               </button>
@@ -247,7 +317,14 @@ export function HUD() {
               Explore Kartavya Path, India Gate, Red Fort, Delhi Mall, Metro Station, and Noida
               Sector 18. Completed {completedMissionIds.length} mission(s).
             </p>
-            <button type="button" className="hud-button" onClick={() => setPaused(false)}>
+            <button
+              type="button"
+              className="hud-button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setPaused(false);
+              }}
+            >
               Resume
             </button>
           </div>
