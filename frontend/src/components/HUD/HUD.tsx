@@ -40,6 +40,8 @@ export function HUD() {
   const isAudioBlocked = useGameStore((s) => s.isAudioBlocked);
   const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const speedKmh = useGameStore((s) => s.speedKmh);
+  const vehicleGear = useGameStore((s) => s.vehicleGear);
+  const cameraMode = useGameStore((s) => s.cameraMode);
   const handbrakeActive = useGameStore((s) => s.handbrakeActive);
   const isHonking = useGameStore((s) => s.isHonking);
   const wallet = useGameStore((s) => s.wallet);
@@ -248,7 +250,13 @@ export function HUD() {
                 <strong>E</strong> Exit Vehicle
               </span>
               <span>
+                <strong>C</strong> {cameraMode === 'first-person' ? '3rd Cam' : '1st Cam'}
+              </span>
+              <span>
                 <strong>R</strong> Reset
+              </span>
+              <span>
+                <strong>G</strong> Garage
               </span>
               <span>
                 <strong>N</strong> Next Song
@@ -270,6 +278,9 @@ export function HUD() {
               </span>
               <span>
                 <strong>E</strong> Enter Any Vehicle
+              </span>
+              <span>
+                <strong>G</strong> Garage
               </span>
               <span>
                 <strong>T</strong> Time
@@ -314,8 +325,13 @@ export function HUD() {
                 <div className="hud-eyebrow hud-speed-vehicle">
                   {activeVehicleLabel.toUpperCase()}
                 </div>
-                <div className="hud-speed-value">{speedKmh}</div>
-                <div className="hud-speed-unit">KM/H</div>
+                <div className="hud-speed-row">
+                  <div className="hud-speed-value">{speedKmh}</div>
+                  <div className="hud-gear-pill">{vehicleGear}</div>
+                </div>
+                <div className="hud-speed-unit">
+                  KM/H • {cameraMode === 'first-person' ? '1ST CAM' : '3RD CAM'}
+                </div>
                 {handbrakeActive && <div className="hud-brake-tag">BRAKE</div>}
                 {isHonking && <div className="hud-horn-tag">HONK ♪</div>}
               </div>

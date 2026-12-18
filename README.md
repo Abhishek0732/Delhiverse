@@ -35,6 +35,8 @@ docker compose down
 | `Space` | Jump (on foot) / Handbrake (driving) |
 | `E` | Enter / Exit any vehicle (Cruiser, Sedan, Auto, DTC Bus) |
 | `H` | Honk vehicle horn |
+| `C` | Toggle 1st-person / 3rd-person camera (when driving) |
+| `G` | Open Vehicle Garage |
 | `R` | Reset vehicle upright if stuck |
 | `T` | Cycle Golden Hour / Dusk / Night |
 | `M` | Start next Central Delhi mission |

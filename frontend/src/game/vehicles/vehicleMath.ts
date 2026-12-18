@@ -10,7 +10,11 @@ export interface VehicleStepOptions {
   maxForwardSpeed?: number;
   maxReverseSpeed?: number;
   accel?: number;
+  brakeForce?: number;
+  drag?: number;
   turnFactor?: number;
+  steerResponse?: number;
+  maxSteer?: number;
 }
 
 export interface VehicleStepResult {
@@ -20,6 +24,8 @@ export interface VehicleStepResult {
   vx: number;
   vz: number;
 }
+
+export type VehicleGear = 'P' | 'R' | 'N' | '1' | '2' | '3' | '4' | '5';
 
 export const MAX_FORWARD_SPEED = 28; // ~100 km/h
 export const MAX_REVERSE_SPEED = -9;
@@ -39,15 +45,18 @@ export function stepArcadeVehicle(
   const maxFwd = options?.maxForwardSpeed ?? MAX_FORWARD_SPEED;
   const maxRev = options?.maxReverseSpeed ?? MAX_REVERSE_SPEED;
   const accel = options?.accel ?? 18;
+  const brakeForce = options?.brakeForce ?? 30;
+  const drag = options?.drag ?? 4.2;
   const turnFactor = options?.turnFactor ?? 2.4;
+  const steerResponse = options?.steerResponse ?? 10;
+  const maxSteer = options?.maxSteer ?? 0.52;
 
   let speed = currentSpeed;
-  const brakeForce = 30;
-  const drag = 4.2;
+  const handbrakeDecel = Math.max(32, brakeForce * 1.15);
 
   if (input.handbrake) {
     const sign = Math.sign(speed);
-    speed = Math.abs(speed) <= 36 * dt ? 0 : speed - sign * 36 * dt;
+    speed = Math.abs(speed) <= handbrakeDecel * dt ? 0 : speed - sign * handbrakeDecel * dt;
   } else if (input.throttle) {
     speed = Math.min(maxFwd, speed + (speed < 0 ? brakeForce : accel) * dt);
   } else if (input.brakeReverse) {
@@ -59,9 +68,8 @@ export function stepArcadeVehicle(
   }
 
   const targetSteer = (input.steerLeft ? 1 : 0) - (input.steerRight ? 1 : 0);
-  const maxSteer = 0.52;
-  const steerAngle =
-    currentSteerAngle + (targetSteer * maxSteer - currentSteerAngle) * Math.min(1, dt * 10);
+  const steerAlpha = 1 - Math.exp(-steerResponse * Math.max(0, dt));
+  const steerAngle = currentSteerAngle + (targetSteer * maxSteer - currentSteerAngle) * steerAlpha;
 
   // Turning rate scales with speed so stationary vehicles don't spin in place
   const speedFactor = Math.min(1, Math.abs(speed) / 6);
@@ -79,6 +87,26 @@ export function stepArcadeVehicle(
     vx: forwardX * speed,
     vz: forwardZ * speed
   };
+}
+
+/**
+ * Derives an intuitive automatic gear indicator from current speed and driver inputs.
+ */
+export function computeVehicleGear(
+  forwardSpeed: number,
+  maxForwardSpeed: number,
+  handbrake: boolean,
+  brakeReverse: boolean
+): VehicleGear {
+  if (handbrake && Math.abs(forwardSpeed) < 0.4) return 'P';
+  if (forwardSpeed < -0.35 || (Math.abs(forwardSpeed) <= 0.35 && brakeReverse)) return 'R';
+  if (Math.abs(forwardSpeed) < 0.35) return 'N';
+  const ratio = Math.min(1, Math.abs(forwardSpeed) / Math.max(1, maxForwardSpeed));
+  if (ratio < 0.22) return '1';
+  if (ratio < 0.45) return '2';
+  if (ratio < 0.68) return '3';
+  if (ratio < 0.88) return '4';
+  return '5';
 }
 
 /**

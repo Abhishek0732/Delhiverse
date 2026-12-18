@@ -78,4 +78,17 @@ describe('gameStore menu, pause, settings & mission lifecycle', () => {
     useGameStore.getState().toggleDebug();
     expect(useGameStore.getState().showDebug).toBe(true);
   });
+
+  it('toggles camera mode and spawns customized garage vehicle cleanly', () => {
+    expect(useGameStore.getState().cameraMode).toBe('third-person');
+    useGameStore.getState().toggleCameraMode();
+    expect(useGameStore.getState().cameraMode).toBe('first-person');
+
+    useGameStore.getState().setVehiclePaint('bus', '#1d4ed8');
+    useGameStore.getState().spawnGarageVehicleInWorld('bus', '#1d4ed8');
+    expect(useGameStore.getState().mode).toBe('driving');
+    expect(useGameStore.getState().activeVehicleLabel).toBe('DTC City Bus');
+    expect(useGameStore.getState().vehiclePaintMap.bus).toBe('#1d4ed8');
+    expect(useGameStore.getState().garageRevision).toBeGreaterThan(0);
+  });
 });

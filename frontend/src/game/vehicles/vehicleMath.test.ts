@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeVehicleExitCandidates,
   computeVehicleExitPosition,
+  computeVehicleGear,
   MAX_FORWARD_SPEED,
   MAX_REVERSE_SPEED,
   stepArcadeVehicle
@@ -65,5 +66,14 @@ describe('stepArcadeVehicle', () => {
     expect(candidates[1].position.x).toBeGreaterThan(10);
     expect(candidates[2].position.z).toBeGreaterThan(20);
     expect(candidates[3].position.z).toBeLessThan(20);
+  });
+
+  it('computes automatic gear indicator states P, R, N, and 1-5', () => {
+    expect(computeVehicleGear(0, 28, true, false)).toBe('P');
+    expect(computeVehicleGear(-4, 28, false, true)).toBe('R');
+    expect(computeVehicleGear(0, 28, false, false)).toBe('N');
+    expect(computeVehicleGear(3, 28, false, false)).toBe('1');
+    expect(computeVehicleGear(14, 28, false, false)).toBe('3');
+    expect(computeVehicleGear(27, 28, false, false)).toBe('5');
   });
 });

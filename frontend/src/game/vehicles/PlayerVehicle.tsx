@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
+import { audioManager } from '../audio/AudioManager';
 import { resolveObstacleVelocity } from '../physics/obstacleGuard';
 import { gameInput } from '../systems/InputManager';
 import {
@@ -14,7 +15,11 @@ import { worldRuntime } from '../systems/worldRuntime';
 import { clampToWorldBounds } from '../world/worldData';
 import { VEHICLE_SPECS } from './vehicleCatalog';
 import { VehicleMesh } from './VehicleMesh';
-import { computeVehicleExitCandidates, stepArcadeVehicle } from './vehicleMath';
+import {
+  computeVehicleExitCandidates,
+  computeVehicleGear,
+  stepArcadeVehicle
+} from './vehicleMath';
 
 function ActiveVehicleBody() {
   const rigidBodyRef = useRef<RapierRigidBody>(null);
@@ -42,8 +47,15 @@ function ActiveVehicleBody() {
   const cameraPitchRef = useRef(THREE.MathUtils.clamp(worldRuntime.camera.pitch, 0.12, 0.95));
   const cameraDistRef = useRef(spec.cameraDist);
   const lastLookTimeRef = useRef(0);
-  const lastTelemetryRef = useRef({ time: 0, kmh: -1, brake: false });
+  const lastTelemetryRef = useRef({ time: 0, kmh: -1, brake: false, gear: 'N' });
   const lastDistrictIdRef = useRef('kartavya-path');
+
+  const [lightState, setLightState] = useState<{
+    braking: boolean;
+    turnSignal: -1 | 0 | 1;
+    blink: boolean;
+  }>({ braking: false, turnSignal: 0, blink: false });
+  const lastLightsRef = useRef({ braking: false, turnSignal: 0 as -1 | 0 | 1, blink: false });
 
   const desiredCamPos = useMemo(() => new THREE.Vector3(), []);
   const lookTarget = useMemo(() => new THREE.Vector3(), []);
@@ -53,15 +65,20 @@ function ActiveVehicleBody() {
   const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const cameraMode = useGameStore((s) => s.cameraMode);
   const mouseSensitivity = useGameStore((s) => s.settings.mouseSensitivity);
   const cameraSensitivity = useGameStore((s) => s.settings.cameraSensitivity);
   const setMode = useGameStore((s) => s.setMode);
   const setDistrict = useGameStore((s) => s.setDistrict);
   const setVehicleTelemetry = useGameStore((s) => s.setVehicleTelemetry);
   const setInteractionPrompt = useGameStore((s) => s.setInteractionPrompt);
+  const showStatusBanner = useGameStore((s) => s.showStatusBanner);
 
   useEffect(() => {
     worldRuntime.lastSafeVehicleTransform = { ...initialTransform };
+    return () => {
+      audioManager.stopEngine();
+    };
   }, [initialTransform]);
 
   useFrame(({ clock }, rawDelta) => {
@@ -151,6 +168,7 @@ function ActiveVehicleBody() {
       body.setTranslation(targetPos, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       pos = body.translation();
+      showStatusBanner(`${spec.label} Reset`);
     }
 
     // Exit current vehicle onto a raycast-verified safe position and leave it parked here
@@ -226,7 +244,11 @@ function ActiveVehicleBody() {
         maxForwardSpeed: spec.maxForwardSpeed,
         maxReverseSpeed: spec.maxReverseSpeed,
         accel: spec.accel,
-        turnFactor: spec.turnFactor
+        brakeForce: spec.brakeForce,
+        drag: spec.drag,
+        turnFactor: spec.turnFactor,
+        steerResponse: spec.steerResponse,
+        maxSteer: spec.maxSteer
       }
     );
 
@@ -315,15 +337,40 @@ function ActiveVehicleBody() {
       );
     }
 
-    // Throttled HUD telemetry (km/h & handbrake)
-    const kmh = Math.round(Math.abs(nextSpeed) * 3.6);
+    // Update speed-responsive engine audio
+    audioManager.updateEngine(
+      spec.kind,
+      Math.abs(nextSpeed) / spec.maxForwardSpeed,
+      input.forward || input.backward
+    );
+
+    // Update brake lights & turn indicators only when visual state changes
     const elapsed = clock.getElapsedTime();
+    const isBraking =
+      input.jump || (input.backward && nextSpeed > 0.4) || (input.forward && nextSpeed < -0.4);
+    const turnSignal: -1 | 0 | 1 =
+      input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0;
+    const blink = turnSignal !== 0 && Math.floor(elapsed * 3.2) % 2 === 0;
+    if (
+      isBraking !== lastLightsRef.current.braking ||
+      turnSignal !== lastLightsRef.current.turnSignal ||
+      blink !== lastLightsRef.current.blink
+    ) {
+      lastLightsRef.current = { braking: isBraking, turnSignal, blink };
+      setLightState({ braking: isBraking, turnSignal, blink });
+    }
+
+    // Throttled HUD telemetry (km/h, brake, gear)
+    const kmh = Math.round(Math.abs(nextSpeed) * 3.6);
+    const gear = computeVehicleGear(nextSpeed, spec.maxForwardSpeed, input.jump, input.backward);
     if (
       elapsed - lastTelemetryRef.current.time > 0.08 &&
-      (kmh !== lastTelemetryRef.current.kmh || input.jump !== lastTelemetryRef.current.brake)
+      (kmh !== lastTelemetryRef.current.kmh ||
+        isBraking !== lastTelemetryRef.current.brake ||
+        gear !== lastTelemetryRef.current.gear)
     ) {
-      lastTelemetryRef.current = { time: elapsed, kmh, brake: input.jump };
-      setVehicleTelemetry(kmh, input.jump);
+      lastTelemetryRef.current = { time: elapsed, kmh, brake: isBraking, gear };
+      setVehicleTelemetry(kmh, isBraking, gear);
     }
 
     // Update district discovery while driving
@@ -333,20 +380,40 @@ function ActiveVehicleBody() {
       setDistrict(district.id, district.label);
     }
 
-    // Third-person vehicle chase camera
-    const camYaw = yawRef.current + cameraYawOffsetRef.current;
-    const horiz = Math.cos(cameraPitchRef.current) * cameraDistRef.current;
-    const vert = Math.sin(cameraPitchRef.current) * cameraDistRef.current;
+    // First-person cockpit/hood camera or third-person chase camera
+    if (cameraMode === 'first-person') {
+      const [ox, oy, oz] = spec.firstPersonOffset;
+      const cosY = Math.cos(yawRef.current);
+      const sinY = Math.sin(yawRef.current);
+      const camX = pos.x + ox * cosY + oz * sinY;
+      const camY = pos.y + oy;
+      const camZ = pos.z - ox * sinY + oz * cosY;
+      camera.position.set(camX, camY, camZ);
 
-    desiredCamPos.set(
-      pos.x + Math.sin(camYaw) * horiz,
-      Math.max(0.9, pos.y + spec.cameraHeight + vert),
-      pos.z + Math.cos(camYaw) * horiz
-    );
+      const glanceYaw =
+        yawRef.current + THREE.MathUtils.clamp(cameraYawOffsetRef.current, -0.95, 0.95);
+      const lookPitch = THREE.MathUtils.clamp((cameraPitchRef.current - 0.28) * -0.7, -0.35, 0.35);
+      lookTarget.set(
+        camX - Math.sin(glanceYaw) * 18,
+        camY + Math.sin(lookPitch) * 8,
+        camZ - Math.cos(glanceYaw) * 18
+      );
+      camera.lookAt(lookTarget);
+    } else {
+      const camYaw = yawRef.current + cameraYawOffsetRef.current;
+      const horiz = Math.cos(cameraPitchRef.current) * cameraDistRef.current;
+      const vert = Math.sin(cameraPitchRef.current) * cameraDistRef.current;
 
-    camera.position.lerp(desiredCamPos, expDampAlpha(12 * cameraSensitivity, delta));
-    lookTarget.set(pos.x, pos.y + spec.cameraHeight * 0.75, pos.z);
-    camera.lookAt(lookTarget);
+      desiredCamPos.set(
+        pos.x + Math.sin(camYaw) * horiz,
+        Math.max(0.9, pos.y + spec.cameraHeight + vert),
+        pos.z + Math.cos(camYaw) * horiz
+      );
+
+      camera.position.lerp(desiredCamPos, expDampAlpha(12 * cameraSensitivity, delta));
+      lookTarget.set(pos.x, pos.y + spec.cameraHeight * 0.75, pos.z);
+      camera.lookAt(lookTarget);
+    }
   });
 
   const headlightsOn = timeOfDay !== 'golden';
@@ -365,7 +432,14 @@ function ActiveVehicleBody() {
     >
       <CuboidCollider args={spec.halfExtents} position={[0, spec.halfExtents[1], 0]} />
       <group ref={chassisGroupRef}>
-        <VehicleMesh kind={spec.kind} headlightsOn={headlightsOn} paintColor={paintColor} />
+        <VehicleMesh
+          kind={spec.kind}
+          headlightsOn={headlightsOn}
+          braking={lightState.braking}
+          turnSignal={lightState.turnSignal}
+          indicatorBlink={lightState.blink}
+          paintColor={paintColor}
+        />
         {headlightsOn && (
           <spotLight
             position={[0, 1.1, -spec.halfExtents[2]]}
@@ -387,6 +461,11 @@ function ActiveVehicleBody() {
  */
 export function PlayerVehicle() {
   const mode = useGameStore((s) => s.mode);
+  const garageRevision = useGameStore((s) => s.garageRevision);
   if (mode !== 'driving') return null;
-  return <ActiveVehicleBody key={worldRuntime.activeVehicleId ?? 'active'} />;
+  return (
+    <ActiveVehicleBody
+      key={`${worldRuntime.activeVehicleId ?? 'active'}-${garageRevision}-${worldRuntime.activeVehicleKind}`}
+    />
+  );
 }

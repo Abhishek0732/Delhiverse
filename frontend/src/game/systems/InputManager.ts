@@ -15,6 +15,8 @@ export interface HotkeyHandlers {
   onStartMission?: () => void;
   onNextRadio?: () => void;
   onToggleMute?: () => void;
+  onToggleCameraMode?: () => void;
+  onToggleGarage?: () => void;
   onHornStart?: () => void;
   onHornStop?: () => void;
   onToggleDebug?: () => void;
@@ -234,6 +236,8 @@ export class InputManager {
       if (e.code === 'KeyM') this.hotkeys.onStartMission?.();
       if (e.code === 'KeyN') this.hotkeys.onNextRadio?.();
       if (e.code === 'KeyU') this.hotkeys.onToggleMute?.();
+      if (e.code === 'KeyC') this.hotkeys.onToggleCameraMode?.();
+      if (e.code === 'KeyG') this.hotkeys.onToggleGarage?.();
       if (e.code === 'KeyH') this.hotkeys.onHornStart?.();
     }
 

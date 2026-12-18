@@ -54,6 +54,19 @@ export function GameEngine() {
           state.toggleMuted();
         }
       },
+      onToggleCameraMode: () => {
+        const state = useGameStore.getState();
+        if (state.screen === 'playing' && !state.isPaused && state.mode === 'driving') {
+          state.toggleCameraMode();
+        }
+      },
+      onToggleGarage: () => {
+        const state = useGameStore.getState();
+        if (state.screen === 'playing' && !state.isPaused) {
+          state.setPaused(true);
+          state.setMenuSubpanel('garage');
+        }
+      },
       onHornStart: () => {
         const state = useGameStore.getState();
         if (state.screen === 'playing' && state.mode === 'driving' && !state.isPaused) {

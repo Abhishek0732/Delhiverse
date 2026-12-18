@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import type { GraphicsQuality } from '../../game/systems/settingsStorage';
 import { useGameStore } from '../../stores/gameStore';
+import { GaragePanel } from './GarageModal';
 
 function SettingsPanel({ onBack }: { onBack: () => void }) {
   const settings = useGameStore((s) => s.settings);
@@ -159,6 +160,7 @@ function ControlsPanel({ onBack }: { onBack: () => void }) {
             <span><strong>A / D</strong></span><span>Steer</span>
             <span><strong>Space</strong></span><span>Handbrake</span>
             <span><strong>H</strong></span><span>Horn</span>
+            <span><strong>C</strong></span><span>Toggle 1st / 3rd person camera</span>
             <span><strong>R</strong></span><span>Reset vehicle</span>
             <span><strong>N</strong></span><span>Next Car FM song</span>
             <span><strong>E</strong></span><span>Exit vehicle</span>
@@ -170,6 +172,7 @@ function ControlsPanel({ onBack }: { onBack: () => void }) {
           <div className="controls-grid">
             <span><strong>Click View / Drag</strong></span><span>Mouse look</span>
             <span><strong>Mouse Wheel</strong></span><span>Zoom camera</span>
+            <span><strong>G</strong></span><span>Open Vehicle Garage</span>
             <span><strong>T</strong></span><span>Cycle Golden Hour / Dusk / Night</span>
             <span><strong>M</strong></span><span>Start next mission</span>
             <span><strong>U</strong></span><span>Mute / unmute audio</span>
@@ -243,6 +246,7 @@ export function MainMenu() {
       {menuSubpanel === 'settings' && <SettingsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'about' && <AboutPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'garage' && <GaragePanel onBack={() => setMenuSubpanel('none')} />}
 
       {menuSubpanel === 'none' && (
         <div className="menu-card main-menu-card" role="dialog" aria-label="DelhiVerse Main Menu">
@@ -269,6 +273,13 @@ export function MainMenu() {
                 Continue
               </button>
             )}
+            <button
+              type="button"
+              className="menu-secondary-btn"
+              onClick={() => setMenuSubpanel('garage')}
+            >
+              Vehicle Garage
+            </button>
             <button
               type="button"
               className="menu-secondary-btn"
@@ -323,6 +334,7 @@ export function PauseMenu() {
     <div className="hud-pause-backdrop">
       {menuSubpanel === 'settings' && <SettingsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'garage' && <GaragePanel onBack={() => setMenuSubpanel('none')} />}
 
       {menuSubpanel === 'none' && (
         <div className="menu-card hud-pause-modal" role="dialog" aria-label="Game Paused">
@@ -370,6 +382,13 @@ export function PauseMenu() {
                 }}
               >
                 Resume
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('garage')}
+              >
+                Vehicle Garage
               </button>
               {activeMission && (
                 <button

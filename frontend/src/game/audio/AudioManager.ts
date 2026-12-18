@@ -17,6 +17,21 @@ const HORN_PROFILES: Record<VehicleKind, HornProfile> = {
   bus: { freqs: [185, 232, 277], cutoffHz: 1450, volume: 0.34, wave: 'sawtooth' }
 };
 
+interface EngineProfile {
+  idleHz: number;
+  maxHz: number;
+  cutoffHz: number;
+  volume: number;
+  wave: OscillatorType;
+}
+
+const ENGINE_PROFILES: Record<VehicleKind, EngineProfile> = {
+  auto: { idleHz: 68, maxHz: 148, cutoffHz: 420, volume: 0.055, wave: 'sawtooth' },
+  cruiser: { idleHz: 52, maxHz: 128, cutoffHz: 340, volume: 0.05, wave: 'triangle' },
+  sedan: { idleHz: 56, maxHz: 134, cutoffHz: 360, volume: 0.048, wave: 'triangle' },
+  bus: { idleHz: 38, maxHz: 84, cutoffHz: 250, volume: 0.075, wave: 'sawtooth' }
+};
+
 /**
  * Manages real MP3 music playback through a single gesture-blessed HTMLAudioElement
  * so switching between on-foot ambience and Car FM songs works reliably in all browsers,
@@ -40,6 +55,10 @@ class DelhiAudioManager {
 
   private activeHornOscs: OscillatorNode[] = [];
   private activeHornGain: GainNode | null = null;
+
+  private engineOsc: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
 
   private fallbackTimer: number | null = null;
   private fallbackStep = 0;
@@ -91,7 +110,10 @@ class DelhiAudioManager {
 
   setMuted(muted: boolean): void {
     this.isMuted = muted;
-    if (muted) this.stopHorn();
+    if (muted) {
+      this.stopHorn();
+      this.stopEngine();
+    }
     this.syncPlayback();
   }
 
@@ -107,7 +129,10 @@ class DelhiAudioManager {
 
   setPaused(paused: boolean): void {
     this.isPaused = paused;
-    if (paused) this.stopHorn();
+    if (paused) {
+      this.stopHorn();
+      this.stopEngine();
+    }
     this.syncPlayback();
   }
 
@@ -118,6 +143,7 @@ class DelhiAudioManager {
       this.playIgnitionChime();
     } else {
       this.stopHorn();
+      this.stopEngine();
     }
     this.syncPlayback();
   }
@@ -180,6 +206,76 @@ class DelhiAudioManager {
       } catch {
         // Ignore already-stopped oscillator
       }
+    }
+  }
+
+  updateEngine(kind: VehicleKind, speedRatio: number, throttling: boolean): void {
+    if (
+      !this.ctx ||
+      !this.masterGain ||
+      this.ctx.state !== 'running' ||
+      this.isMuted ||
+      this.isPaused ||
+      this.musicMode !== 'car'
+    ) {
+      this.stopEngine();
+      return;
+    }
+
+    const profile = ENGINE_PROFILES[kind];
+    const now = this.ctx.currentTime;
+
+    if (!this.engineOsc || !this.engineGain || !this.engineFilter) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(profile.cutoffHz, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+
+      const osc = this.ctx.createOscillator();
+      osc.type = profile.wave;
+      osc.frequency.setValueAtTime(profile.idleHz, now);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+
+      this.engineOsc = osc;
+      this.engineFilter = filter;
+      this.engineGain = gain;
+    }
+
+    const clamped = Math.min(1, Math.max(0, speedRatio));
+    const throttleBoost = throttling ? 0.14 : 0;
+    const targetHz = profile.idleHz + (profile.maxHz - profile.idleHz) * Math.min(1, clamped + throttleBoost);
+    const targetGain = profile.volume * (0.48 + clamped * 0.55 + (throttling ? 0.25 : 0));
+    const targetCutoff = profile.cutoffHz * (0.85 + clamped * 0.7 + (throttling ? 0.25 : 0));
+
+    this.engineOsc.type = profile.wave;
+    this.engineOsc.frequency.setTargetAtTime(targetHz, now, 0.08);
+    this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.08);
+    this.engineGain.gain.setTargetAtTime(targetGain, now, 0.08);
+  }
+
+  stopEngine(): void {
+    if (!this.ctx || !this.engineOsc) return;
+    const now = this.ctx.currentTime;
+    const osc = this.engineOsc;
+    const gain = this.engineGain;
+    this.engineOsc = null;
+    this.engineFilter = null;
+    this.engineGain = null;
+
+    if (gain) {
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+    }
+    try {
+      osc.stop(now + 0.08);
+    } catch {
+      // Ignore already-stopped oscillator
     }
   }
 

@@ -65,10 +65,27 @@ const ROUNDABOUT_ROUTE = buildRoundaboutRoute(0, -95, 46, 16);
 
 const SEDAN_PAINTS = ['#e2e8f0', '#64748b', '#1e40af', '#7f1d1d', '#334155'];
 
-function createInitialVehicles(): WorldVehicleRecord[] {
-  const parkedDefs: Array<{ id: string; kind: VehicleKind; x: number; z: number; yaw: number }> = [
-    // Starter car near Kartavya Path spawn
-    { id: 'starter-cruiser', kind: 'cruiser', x: 7, z: 14, yaw: 0 },
+function createInitialVehicles(
+  starterKind: VehicleKind,
+  starterPaint?: string
+): WorldVehicleRecord[] {
+  const parkedDefs: Array<{
+    id: string;
+    kind: VehicleKind;
+    x: number;
+    z: number;
+    yaw: number;
+    paintColor?: string;
+  }> = [
+    // Starter vehicle near Kartavya Path spawn (customized via Garage selection)
+    {
+      id: 'starter-cruiser',
+      kind: starterKind,
+      paintColor: starterPaint,
+      x: 7,
+      z: 14,
+      yaw: 0
+    },
     // Auto-rickshaws outside Delhi Metro Station
     { id: 'metro-auto-1', kind: 'auto', x: 112.5, z: -27, yaw: Math.PI / 2 },
     { id: 'metro-auto-2', kind: 'auto', x: 112.5, z: -23, yaw: Math.PI / 2 },
@@ -109,7 +126,8 @@ function createInitialVehicles(): WorldVehicleRecord[] {
   const parkedRecords: WorldVehicleRecord[] = parkedDefs.map((p, idx) => ({
     id: p.id,
     kind: p.kind,
-    paintColor: p.kind === 'sedan' ? SEDAN_PAINTS[idx % SEDAN_PAINTS.length] : undefined,
+    paintColor:
+      p.paintColor ?? (p.kind === 'sedan' ? SEDAN_PAINTS[idx % SEDAN_PAINTS.length] : undefined),
     behavior: 'parked',
     x: p.x,
     y: 0,
@@ -158,7 +176,13 @@ function isBlockedByTrafficLight(x: number, z: number, dirX: number, dirZ: numbe
 }
 
 export function TrafficSystem() {
-  const vehicles = useMemo(() => createInitialVehicles(), []);
+  const vehicles = useMemo(() => {
+    const st = useGameStore.getState();
+    return createInitialVehicles(
+      st.selectedGarageVehicle,
+      st.vehiclePaintMap[st.selectedGarageVehicle]
+    );
+  }, []);
   const bodyRefs = useRef<Array<RapierRigidBody | null>>([]);
   const visualRefs = useRef<Array<THREE.Group | null>>([]);
   const tempQuat = useMemo(() => new THREE.Quaternion(), []);
@@ -166,6 +190,7 @@ export function TrafficSystem() {
   const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  useGameStore((s) => s.garageRevision);
   const effectivePaused = screen !== 'playing' || isPaused;
 
   useEffect(() => {
@@ -264,7 +289,7 @@ export function TrafficSystem() {
         const spec = VEHICLE_SPECS[v.kind];
         return (
           <RigidBody
-            key={v.id}
+            key={`${v.id}-${v.kind}`}
             ref={(el) => {
               bodyRefs.current[idx] = el;
             }}

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { findNearestEnterableVehicle, type EnterableCandidate } from './vehicleCatalog';
+import {
+  findNearestEnterableVehicle,
+  isVehicleUnlocked,
+  VEHICLE_ORDER,
+  VEHICLE_SPECS,
+  type EnterableCandidate
+} from './vehicleCatalog';
 
 describe('findNearestEnterableVehicle', () => {
   const pool: EnterableCandidate[] = [
@@ -24,5 +30,16 @@ describe('findNearestEnterableVehicle', () => {
     );
     const found = findNearestEnterableVehicle(hiddenPool, 19.5, 22);
     expect(found).toBeNull();
+  });
+
+  it('defines distinct handling specs, color options, and unlock checks for all 4 vehicles', () => {
+    expect(VEHICLE_ORDER).toEqual(['cruiser', 'sedan', 'auto', 'bus']);
+    expect(VEHICLE_SPECS.cruiser.maxForwardSpeed).toBeGreaterThan(VEHICLE_SPECS.auto.maxForwardSpeed);
+    expect(VEHICLE_SPECS.auto.turnFactor).toBeGreaterThan(VEHICLE_SPECS.bus.turnFactor);
+    expect(VEHICLE_SPECS.bus.accel).toBeLessThan(VEHICLE_SPECS.cruiser.accel);
+    for (const kind of VEHICLE_ORDER) {
+      expect(VEHICLE_SPECS[kind].colorOptions.length).toBeGreaterThanOrEqual(3);
+      expect(isVehicleUnlocked(kind, 0)).toBe(true);
+    }
   });
 });

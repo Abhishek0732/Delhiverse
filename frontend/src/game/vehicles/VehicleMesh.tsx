@@ -5,6 +5,9 @@ import type { VehicleKind } from './vehicleCatalog';
 interface VehicleMeshProps {
   kind: VehicleKind;
   headlightsOn?: boolean;
+  braking?: boolean;
+  turnSignal?: -1 | 0 | 1;
+  indicatorBlink?: boolean;
   paintColor?: string;
 }
 
@@ -45,8 +48,14 @@ function WheelWithRim({
 export function VehicleMesh({
   kind,
   headlightsOn = false,
+  braking = false,
+  turnSignal = 0,
+  indicatorBlink = false,
   paintColor
 }: VehicleMeshProps) {
+  const leftBlinkOn = turnSignal === -1 && indicatorBlink;
+  const rightBlinkOn = turnSignal === 1 && indicatorBlink;
+  const tailIntensity = braking ? 3.2 : 1.2;
   const sedanBodyGeo = useMemo(() => {
     const shape = new THREE.Shape();
     // Side profile where x = z-axis (-2.15 front, +2.15 rear), y = height
@@ -121,18 +130,19 @@ export function VehicleMesh({
   }, []);
 
   if (kind === 'auto') {
+    const autoBodyColor = paintColor ?? '#15803d';
     return (
       <group>
         {/* Lower curved green steel body tub */}
         <mesh position={[0, 0.56, 0.2]} castShadow receiveShadow>
           <boxGeometry args={[1.3, 0.54, 1.9]} />
-          <meshPhysicalMaterial color="#15803d" roughness={0.35} clearcoat={0.5} />
+          <meshPhysicalMaterial color={autoBodyColor} roughness={0.35} clearcoat={0.5} />
         </mesh>
 
         {/* Tapered front cowl & mudguard */}
         <mesh position={[0, 0.68, -0.82]} rotation={[0.18, 0, 0]} castShadow>
           <boxGeometry args={[0.92, 0.68, 0.56]} />
-          <meshPhysicalMaterial color="#166534" roughness={0.35} clearcoat={0.5} />
+          <meshPhysicalMaterial color={autoBodyColor} roughness={0.38} clearcoat={0.5} />
         </mesh>
         <mesh position={[0, 0.48, -0.96]} rotation={[-0.35, 0, 0]} castShadow>
           <boxGeometry args={[0.38, 0.16, 0.46]} />
@@ -183,7 +193,7 @@ export function VehicleMesh({
           />
         </mesh>
 
-        {/* Rear bumper & taillights */}
+        {/* Rear bumper, brake taillights & corner indicators */}
         <mesh position={[0, 0.34, 1.18]}>
           <boxGeometry args={[1.32, 0.12, 0.1]} />
           <meshStandardMaterial color="#1e293b" roughness={0.6} />
@@ -191,9 +201,24 @@ export function VehicleMesh({
         {[-0.46, 0.46].map((x) => (
           <mesh key={x} position={[x, 0.64, 1.16]}>
             <boxGeometry args={[0.2, 0.14, 0.05]} />
-            <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={1.2} />
+            <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={tailIntensity} />
           </mesh>
         ))}
+        {[-0.6, 0.6].map((x) => {
+          const on = x < 0 ? leftBlinkOn : rightBlinkOn;
+          return (
+            <group key={`ind-${x}`}>
+              <mesh position={[x * 0.72, 0.68, -1.04]}>
+                <boxGeometry args={[0.11, 0.09, 0.05]} />
+                <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={on ? 2.8 : 0.15} />
+              </mesh>
+              <mesh position={[x, 0.64, 1.16]}>
+                <boxGeometry args={[0.1, 0.12, 0.05]} />
+                <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={on ? 2.8 : 0.15} />
+              </mesh>
+            </group>
+          );
+        })}
 
         {/* Three wheels with silver hubs */}
         <WheelWithRim position={[0, 0.28, -0.88]} radius={0.28} width={0.18} />
@@ -204,12 +229,13 @@ export function VehicleMesh({
   }
 
   if (kind === 'bus') {
+    const busBodyColor = paintColor ?? '#dc2626';
     return (
       <group>
         {/* Sculpted DTC Bus Chassis */}
         <mesh geometry={busBodyGeo} castShadow receiveShadow>
           <meshPhysicalMaterial
-            color="#dc2626"
+            color={busBodyColor}
             roughness={0.28}
             metalness={0.18}
             clearcoat={0.75}
@@ -297,9 +323,24 @@ export function VehicleMesh({
         {[-0.95, 0.95].map((x) => (
           <mesh key={x} position={[x, 0.92, 3.84]}>
             <boxGeometry args={[0.34, 0.22, 0.06]} />
-            <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={1.2} />
+            <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={tailIntensity} />
           </mesh>
         ))}
+        {[-1.16, 1.16].map((x) => {
+          const on = x < 0 ? leftBlinkOn : rightBlinkOn;
+          return (
+            <group key={`bus-ind-${x}`}>
+              <mesh position={[x, 0.82, -3.86]}>
+                <boxGeometry args={[0.14, 0.16, 0.06]} />
+                <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={on ? 2.8 : 0.15} />
+              </mesh>
+              <mesh position={[x, 0.92, 3.84]}>
+                <boxGeometry args={[0.14, 0.18, 0.06]} />
+                <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={on ? 2.8 : 0.15} />
+              </mesh>
+            </group>
+          );
+        })}
 
         {/* Heavy-duty Wheels */}
         <WheelWithRim position={[-1.2, 0.45, -2.35]} radius={0.45} width={0.28} />
@@ -392,9 +433,24 @@ export function VehicleMesh({
       {[-0.64, 0.64].map((x) => (
         <mesh key={x} position={[x, 0.62, 2.12]}>
           <boxGeometry args={[0.36, 0.16, 0.06]} />
-          <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={1.2} />
+          <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={tailIntensity} />
         </mesh>
       ))}
+      {[-0.86, 0.86].map((x) => {
+        const on = x < 0 ? leftBlinkOn : rightBlinkOn;
+        return (
+          <group key={`car-ind-${x}`}>
+            <mesh position={[x, 0.58, -2.16]}>
+              <boxGeometry args={[0.12, 0.12, 0.06]} />
+              <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={on ? 2.8 : 0.15} />
+            </mesh>
+            <mesh position={[x, 0.62, 2.12]}>
+              <boxGeometry args={[0.12, 0.14, 0.06]} />
+              <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={on ? 2.8 : 0.15} />
+            </mesh>
+          </group>
+        );
+      })}
 
       {/* Four Wheels with Alloy Rims */}
       <WheelWithRim position={[-0.9, 0.35, -1.3]} radius={0.35} width={0.24} />

@@ -7,9 +7,11 @@ import {
   type GameSettings
 } from '../game/systems/settingsStorage';
 import { worldRuntime } from '../game/systems/worldRuntime';
+import { VEHICLE_SPECS, type VehicleKind } from '../game/vehicles/vehicleCatalog';
 
 export type GameScreen = 'main-menu' | 'playing';
-export type MenuSubpanel = 'none' | 'settings' | 'controls' | 'about';
+export type MenuSubpanel = 'none' | 'settings' | 'controls' | 'about' | 'garage';
+export type VehicleCameraMode = 'third-person' | 'first-person';
 
 export type DistrictId =
   | 'india-gate'
@@ -61,6 +63,11 @@ interface GameState {
   isAudioBlocked: boolean;
   radioTrackIndex: number;
   speedKmh: number;
+  vehicleGear: string;
+  cameraMode: VehicleCameraMode;
+  selectedGarageVehicle: VehicleKind;
+  vehiclePaintMap: Record<VehicleKind, string>;
+  garageRevision: number;
   handbrakeActive: boolean;
   isHonking: boolean;
   wallet: number;
@@ -78,6 +85,11 @@ interface GameState {
   setPaused: (paused: boolean) => void;
   togglePaused: () => void;
   toggleDebug: () => void;
+  toggleCameraMode: () => void;
+  selectGarageVehicle: (kind: VehicleKind) => void;
+  setVehiclePaint: (kind: VehicleKind, colorHex: string) => void;
+  spawnGarageVehicleInWorld: (kind: VehicleKind, colorHex: string) => void;
+  showStatusBanner: (msg: string) => void;
   setPointerLocked: (locked: boolean) => void;
   setMode: (mode: PlayerMode, vehicleLabel?: string) => void;
   cycleTimeOfDay: () => void;
@@ -89,7 +101,7 @@ interface GameState {
   setAudioBlocked: (blocked: boolean) => void;
   nextRadioTrack: () => void;
   setHonking: (honking: boolean) => void;
-  setVehicleTelemetry: (speedKmh: number, handbrakeActive: boolean) => void;
+  setVehicleTelemetry: (speedKmh: number, handbrakeActive: boolean, gear?: string) => void;
   startMission: (mission: Omit<ActiveMissionState, 'startedAtMs'>) => void;
   completeActiveMission: () => void;
   failActiveMission: (reason: string) => void;
@@ -113,6 +125,13 @@ function resetRuntimeWorld(): void {
   worldRuntime.hornActive = false;
 }
 
+const DEFAULT_VEHICLE_PAINTS: Record<VehicleKind, string> = {
+  cruiser: VEHICLE_SPECS.cruiser.colorOptions[0].hex,
+  sedan: VEHICLE_SPECS.sedan.colorOptions[0].hex,
+  auto: VEHICLE_SPECS.auto.colorOptions[0].hex,
+  bus: VEHICLE_SPECS.bus.colorOptions[0].hex
+};
+
 export const useGameStore = create<GameState>((set) => ({
   screen: 'main-menu',
   menuSubpanel: 'none',
@@ -135,6 +154,11 @@ export const useGameStore = create<GameState>((set) => ({
   isAudioBlocked: false,
   radioTrackIndex: 0,
   speedKmh: 0,
+  vehicleGear: 'N',
+  cameraMode: 'third-person',
+  selectedGarageVehicle: 'cruiser',
+  vehiclePaintMap: { ...DEFAULT_VEHICLE_PAINTS },
+  garageRevision: 0,
   handbrakeActive: false,
   isHonking: false,
   wallet: 500,
@@ -260,12 +284,82 @@ export const useGameStore = create<GameState>((set) => ({
       };
     }),
   toggleDebug: () => set((state) => ({ showDebug: !state.showDebug })),
+  toggleCameraMode: () =>
+    set((state) => ({
+      cameraMode: state.cameraMode === 'third-person' ? 'first-person' : 'third-person'
+    })),
+  selectGarageVehicle: (selectedGarageVehicle) => set({ selectedGarageVehicle }),
+  setVehiclePaint: (kind, colorHex) =>
+    set((state) => ({
+      vehiclePaintMap: { ...state.vehiclePaintMap, [kind]: colorHex }
+    })),
+  spawnGarageVehicleInWorld: (kind, colorHex) =>
+    set((state) => {
+      // Unpark any currently driven world vehicle before switching
+      if (worldRuntime.activeVehicleId) {
+        const prev = worldRuntime.vehicles.find((v) => v.id === worldRuntime.activeVehicleId);
+        if (prev) {
+          prev.x = worldRuntime.vehicle.x;
+          prev.y = 0;
+          prev.z = worldRuntime.vehicle.z;
+          prev.yaw = worldRuntime.vehicle.yaw;
+          prev.behavior = 'parked';
+          prev.speed = 0;
+          prev.hiddenWhileDriven = false;
+        }
+      }
+
+      // Ensure a dedicated garage slot vehicle exists in worldRuntime.vehicles
+      let garageRecord = worldRuntime.vehicles.find((v) => v.id === 'starter-cruiser');
+      if (!garageRecord && worldRuntime.vehicles.length > 0) {
+        garageRecord = worldRuntime.vehicles[0];
+      }
+      const spawnX = worldRuntime.player.x;
+      const spawnZ = worldRuntime.player.z;
+      const spawnYaw = worldRuntime.player.yaw;
+
+      if (garageRecord) {
+        garageRecord.kind = kind;
+        garageRecord.paintColor = colorHex;
+        garageRecord.behavior = 'parked';
+        garageRecord.x = spawnX;
+        garageRecord.y = 0;
+        garageRecord.z = spawnZ;
+        garageRecord.yaw = spawnYaw;
+        garageRecord.speed = 0;
+        garageRecord.hiddenWhileDriven = true;
+      }
+
+      worldRuntime.activeVehicleId = garageRecord?.id ?? 'garage-active';
+      worldRuntime.activeVehicleKind = kind;
+      worldRuntime.activeVehiclePaintColor = colorHex;
+      worldRuntime.vehicle = { x: spawnX, y: 0.9, z: spawnZ, yaw: spawnYaw };
+      worldRuntime.isVehicleOccupied = true;
+
+      return {
+        selectedGarageVehicle: kind,
+        vehiclePaintMap: { ...state.vehiclePaintMap, [kind]: colorHex },
+        garageRevision: state.garageRevision + 1,
+        isPaused: false,
+        pausedAtMs: null,
+        menuSubpanel: 'none',
+        mode: 'driving',
+        activeVehicleLabel: VEHICLE_SPECS[kind].label,
+        speedKmh: 0,
+        vehicleGear: 'N',
+        handbrakeActive: false,
+        interactionPrompt: null,
+        missionBanner: `Garage: Driving ${VEHICLE_SPECS[kind].label}`
+      };
+    }),
+  showStatusBanner: (missionBanner) => set({ missionBanner }),
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
   setMode: (mode, vehicleLabel) =>
     set((state) => ({
       mode,
       activeVehicleLabel: vehicleLabel ?? state.activeVehicleLabel,
       speedKmh: 0,
+      vehicleGear: 'N',
       handbrakeActive: false,
       isHonking: false
     })),
@@ -289,7 +383,8 @@ export const useGameStore = create<GameState>((set) => ({
   setAudioBlocked: (isAudioBlocked) => set({ isAudioBlocked }),
   nextRadioTrack: () => set((state) => ({ radioTrackIndex: (state.radioTrackIndex + 1) % 3 })),
   setHonking: (isHonking) => set({ isHonking }),
-  setVehicleTelemetry: (speedKmh, handbrakeActive) => set({ speedKmh, handbrakeActive }),
+  setVehicleTelemetry: (speedKmh, handbrakeActive, vehicleGear = 'N') =>
+    set({ speedKmh, handbrakeActive, vehicleGear }),
   startMission: (mission) =>
     set({
       activeMission: {
