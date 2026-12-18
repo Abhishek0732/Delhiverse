@@ -3,10 +3,16 @@ import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
-import { expDampAlpha, lerpAngle } from '../systems/movementMath';
 import { worldRuntime, type WorldVehicleRecord } from '../systems/worldRuntime';
 import { VEHICLE_SPECS, type VehicleKind } from '../vehicles/vehicleCatalog';
 import { VehicleMesh } from '../vehicles/VehicleMesh';
+import {
+  AI_MESH_ACTIVE_RADIUS,
+  AI_SIM_ACTIVE_RADIUS,
+  stepTrafficAgent,
+  TRAFFIC_AI_CAPS,
+  type TrafficAgentRuntime
+} from './trafficSimulation';
 
 function buildRoundaboutRoute(cx: number, cz: number, radius: number, count: number): Array<[number, number]> {
   const pts: Array<[number, number]> = [];
@@ -162,19 +168,6 @@ function createInitialVehicles(
   return [...parkedRecords, ...aiRecords];
 }
 
-function isBlockedByTrafficLight(x: number, z: number, dirX: number, dirZ: number): boolean {
-  const phase = worldRuntime.signalPhase;
-  if (Math.abs(x) < 12 && Math.abs(dirZ) > 0.7 && phase !== 'ns-green') {
-    if (dirZ < 0 && ((z > -3 && z < 4) || (z > 76 && z < 84))) return true;
-    if (dirZ > 0 && ((z < -26 && z > -34) || (z < 54 && z > 46))) return true;
-  }
-  if (Math.abs(dirX) > 0.7 && (Math.abs(z + 15) < 12 || Math.abs(z - 65) < 12) && phase !== 'ew-green') {
-    if (dirX > 0 && x < -14 && x > -24) return true;
-    if (dirX < 0 && x > 14 && x < 24) return true;
-  }
-  return false;
-}
-
 export function TrafficSystem() {
   const vehicles = useMemo(() => {
     const st = useGameStore.getState();
@@ -183,6 +176,10 @@ export function TrafficSystem() {
       st.vehiclePaintMap[st.selectedGarageVehicle]
     );
   }, []);
+  const agentRuntimes = useMemo<TrafficAgentRuntime[]>(
+    () => vehicles.map(() => ({ stuckSec: 0, bypassSec: 0 })),
+    [vehicles]
+  );
   const bodyRefs = useRef<Array<RapierRigidBody | null>>([]);
   const visualRefs = useRef<Array<THREE.Group | null>>([]);
   const tempQuat = useMemo(() => new THREE.Quaternion(), []);
@@ -190,6 +187,7 @@ export function TrafficSystem() {
   const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const trafficDensity = useGameStore((s) => s.settings.trafficDensity);
   useGameStore((s) => s.garageRevision);
   const effectivePaused = screen !== 'playing' || isPaused;
 
@@ -202,74 +200,55 @@ export function TrafficSystem() {
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
+    const maxAiActive = TRAFFIC_AI_CAPS[trafficDensity];
+    let aiSeen = 0;
+    const px = worldRuntime.player.x;
+    const pz = worldRuntime.player.z;
 
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
       const body = bodyRefs.current[i];
       const visual = visualRefs.current[i];
 
-      if (v.hiddenWhileDriven) {
+      const isAi = v.behavior === 'ai';
+      if (isAi) aiSeen += 1;
+      const densityCulled = isAi && aiSeen > maxAiActive;
+
+      if (v.hiddenWhileDriven || densityCulled) {
         if (visual) visual.visible = false;
         if (body) body.setNextKinematicTranslation({ x: v.x, y: -50, z: v.z });
-        worldRuntime.trafficBlips[i] = { x: v.x, z: v.z, kind: v.kind, parked: true };
+        worldRuntime.trafficBlips[i] = densityCulled
+          ? (undefined as unknown as (typeof worldRuntime.trafficBlips)[number])
+          : { x: v.x, z: v.z, kind: v.kind, parked: true };
         continue;
       }
 
-      if (visual) visual.visible = true;
+      const distToPlayer = Math.hypot(v.x - px, v.z - pz);
+      const isMeshActive = screen !== 'playing' || distToPlayer <= AI_MESH_ACTIVE_RADIUS;
+      const isSimActive = !effectivePaused && distToPlayer <= AI_SIM_ACTIVE_RADIUS;
 
-      if (v.behavior === 'ai' && v.route && !effectivePaused) {
-        const [tx, tz] = v.route[v.waypointIdx];
-        const dx = tx - v.x;
-        const dz = tz - v.z;
-        const distToTarget = Math.hypot(dx, dz);
-
-        if (distToTarget < 2.2) {
-          v.waypointIdx = (v.waypointIdx + 1) % v.route.length;
-        }
-
-        const dirX = distToTarget > 0.01 ? dx / distToTarget : -Math.sin(v.yaw);
-        const dirZ = distToTarget > 0.01 ? dz / distToTarget : -Math.cos(v.yaw);
-        const targetYaw = Math.atan2(-dirX, -dirZ);
-        v.yaw = lerpAngle(v.yaw, targetYaw, expDampAlpha(6, dt));
-
-        let shouldYield = isBlockedByTrafficLight(v.x, v.z, dirX, dirZ);
-
-        if (!shouldYield) {
-          const minPlayerGap = v.kind === 'bus' ? 12.5 : 10;
-          const checkAhead = (ox: number, oz: number, minGap: number) => {
-            const rx = ox - v.x;
-            const rz = oz - v.z;
-            const forwardProj = rx * dirX + rz * dirZ;
-            const sideDist = Math.abs(rx * -dirZ + rz * dirX);
-            return forwardProj > 0 && forwardProj < minGap && sideDist < 3.6;
-          };
-
-          if (worldRuntime.isVehicleOccupied && checkAhead(worldRuntime.vehicle.x, worldRuntime.vehicle.z, minPlayerGap)) {
-            shouldYield = true;
-          } else if (checkAhead(worldRuntime.player.x, worldRuntime.player.z, 9)) {
-            shouldYield = true;
-          } else {
-            for (let j = 0; j < vehicles.length; j++) {
-              if (i === j || vehicles[j].hiddenWhileDriven) continue;
-              if (checkAhead(vehicles[j].x, vehicles[j].z, 10.5)) {
-                shouldYield = true;
-                break;
-              }
-            }
-          }
-        }
-
-        const targetSpeed = shouldYield ? 0 : v.maxSpeed;
-        v.speed = THREE.MathUtils.lerp(v.speed, targetSpeed, expDampAlpha(shouldYield ? 8 : 2.5, dt));
-
-        v.x += dirX * v.speed * dt;
-        v.z += dirZ * v.speed * dt;
+      if (isAi && v.route && isSimActive) {
+        stepTrafficAgent(v, agentRuntimes[i], dt, {
+          playerX: px,
+          playerZ: pz,
+          vehicleX: worldRuntime.vehicle.x,
+          vehicleZ: worldRuntime.vehicle.z,
+          isVehicleOccupied: worldRuntime.isVehicleOccupied,
+          signalPhase: worldRuntime.signalPhase,
+          allVehicles: vehicles,
+          vehicleIndex: i
+        });
       }
 
+      if (visual) visual.visible = isMeshActive;
       if (body) {
-        body.setNextKinematicTranslation({ x: v.x, y: v.y, z: v.z });
-        tempQuat.setFromAxisAngle(yAxis, v.yaw);
-        body.setNextKinematicRotation(tempQuat);
+        if (isMeshActive) {
+          body.setNextKinematicTranslation({ x: v.x, y: v.y, z: v.z });
+          tempQuat.setFromAxisAngle(yAxis, v.yaw);
+          body.setNextKinematicRotation(tempQuat);
+        } else {
+          body.setNextKinematicTranslation({ x: v.x, y: -50, z: v.z });
+        }
       }
 
       worldRuntime.trafficBlips[i] = {

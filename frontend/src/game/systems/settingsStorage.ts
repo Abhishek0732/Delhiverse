@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type TrafficDensity = 'low' | 'medium' | 'high';
 
 export const GameSettingsSchema = z.object({
   masterVolume: z.number().min(0).max(1),
@@ -8,7 +9,8 @@ export const GameSettingsSchema = z.object({
   mouseSensitivity: z.number().min(0.4).max(2.0),
   cameraSensitivity: z.number().min(0.4).max(2.0),
   graphicsQuality: z.enum(['low', 'medium', 'high']),
-  renderScale: z.number().min(0.6).max(1.25)
+  renderScale: z.number().min(0.6).max(1.25),
+  trafficDensity: z.enum(['low', 'medium', 'high']).default('high')
 });
 
 export type GameSettings = z.infer<typeof GameSettingsSchema>;
@@ -19,7 +21,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   mouseSensitivity: 1.0,
   cameraSensitivity: 1.0,
   graphicsQuality: 'high',
-  renderScale: 1.0
+  renderScale: 1.0,
+  trafficDensity: 'high'
 };
 
 export const SETTINGS_STORAGE_KEY = 'delhiverse.settings.v1';

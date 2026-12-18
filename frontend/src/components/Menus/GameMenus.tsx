@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
-import type { GraphicsQuality } from '../../game/systems/settingsStorage';
+import type { GraphicsQuality, TrafficDensity } from '../../game/systems/settingsStorage';
 import { useGameStore } from '../../stores/gameStore';
 import { GaragePanel } from './GarageModal';
 
@@ -115,6 +115,25 @@ function SettingsPanel({ onBack }: { onBack: () => void }) {
             onChange={(e) => updateSettings({ renderScale: Number(e.target.value) })}
           />
         </label>
+
+        <div className="setting-row">
+          <div className="setting-label">
+            <span>Traffic &amp; Crowd Density</span>
+            <strong>{settings.trafficDensity.toUpperCase()}</strong>
+          </div>
+          <div className="setting-segmented">
+            {(['low', 'medium', 'high'] as TrafficDensity[]).map((density) => (
+              <button
+                key={density}
+                type="button"
+                className={`setting-seg-btn ${settings.trafficDensity === density ? 'active' : ''}`}
+                onClick={() => updateSettings({ trafficDensity: density })}
+              >
+                {density[0].toUpperCase() + density.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="menu-footer-actions">
