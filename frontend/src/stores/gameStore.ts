@@ -1,4 +1,9 @@
 import { create } from 'zustand';
+import type {
+  MissionCheckpoint,
+  MissionDef,
+  MissionType
+} from '../game/missions/missionDefs';
 import {
   DEFAULT_GAME_SETTINGS,
   hasSavedGame,
@@ -7,11 +12,12 @@ import {
   type GameSettings
 } from '../game/systems/settingsStorage';
 import { worldRuntime } from '../game/systems/worldRuntime';
-import { VEHICLE_SPECS, type VehicleKind } from '../game/vehicles/vehicleCatalog';
+import { VEHICLE_ORDER, VEHICLE_SPECS, type VehicleKind } from '../game/vehicles/vehicleCatalog';
 
 export type GameScreen = 'main-menu' | 'playing';
-export type MenuSubpanel = 'none' | 'settings' | 'controls' | 'about' | 'garage';
+export type MenuSubpanel = 'none' | 'settings' | 'controls' | 'about' | 'garage' | 'missions';
 export type VehicleCameraMode = 'third-person' | 'first-person';
+export type MissionStatus = 'idle' | 'active' | 'completed' | 'failed' | 'cancelled';
 
 export type DistrictId =
   | 'india-gate'
@@ -30,11 +36,15 @@ export type TimeOfDay = 'golden' | 'dusk' | 'night';
 
 export interface ActiveMissionState {
   id: string;
+  type: MissionType;
   title: string;
   description: string;
+  checkpoints: MissionCheckpoint[];
+  currentCheckpointIdx: number;
   targetLabel: string;
   targetPos: [number, number, number];
   radius: number;
+  requireStop: boolean;
   rewardRupees: number;
   rewardXp: number;
   timeLimitSec: number | null;
@@ -74,7 +84,9 @@ interface GameState {
   xp: number;
   discoveredLocations: DistrictId[];
   activeMission: ActiveMissionState | null;
+  missionStatus: MissionStatus;
   completedMissionIds: string[];
+  missionBestTimes: Record<string, number>;
   missionBanner: string | null;
   startNewGame: () => void;
   returnToMainMenu: () => void;
@@ -102,8 +114,10 @@ interface GameState {
   nextRadioTrack: () => void;
   setHonking: (honking: boolean) => void;
   setVehicleTelemetry: (speedKmh: number, handbrakeActive: boolean, gear?: string) => void;
-  startMission: (mission: Omit<ActiveMissionState, 'startedAtMs'>) => void;
+  startMission: (mission: MissionDef) => void;
+  advanceMissionCheckpoint: () => void;
   completeActiveMission: () => void;
+  cancelActiveMission: () => void;
   failActiveMission: (reason: string) => void;
   clearMissionBanner: () => void;
 }
@@ -165,7 +179,9 @@ export const useGameStore = create<GameState>((set) => ({
   xp: 0,
   discoveredLocations: ['kartavya-path'],
   activeMission: null,
+  missionStatus: 'idle',
   completedMissionIds: [],
+  missionBestTimes: {},
   missionBanner: null,
 
   startNewGame: () => {
@@ -190,7 +206,9 @@ export const useGameStore = create<GameState>((set) => ({
       xp: 0,
       discoveredLocations: ['kartavya-path'],
       activeMission: null,
+      missionStatus: 'idle',
       completedMissionIds: [],
+      missionBestTimes: {},
       missionBanner: null
     }));
   },
@@ -208,6 +226,7 @@ export const useGameStore = create<GameState>((set) => ({
       handbrakeActive: false,
       isHonking: false,
       activeMission: null,
+      missionStatus: 'idle',
       missionBanner: null
     });
   },
@@ -226,11 +245,19 @@ export const useGameStore = create<GameState>((set) => ({
   restartActiveMission: () =>
     set((state) => {
       if (!state.activeMission) return state;
+      const first = state.activeMission.checkpoints[0];
       return {
         isPaused: false,
         pausedAtMs: null,
+        menuSubpanel: 'none',
+        missionStatus: 'active',
         activeMission: {
           ...state.activeMission,
+          currentCheckpointIdx: 0,
+          targetLabel: first.label,
+          targetPos: first.pos,
+          radius: first.radius,
+          requireStop: Boolean(first.requireStop),
           startedAtMs: Date.now()
         },
         missionBanner: `Mission Restarted: ${state.activeMission.title}`
@@ -369,13 +396,23 @@ export const useGameStore = create<GameState>((set) => ({
       return { timeOfDay: TIME_CYCLE_ORDER[(idx + 1) % TIME_CYCLE_ORDER.length] };
     }),
   setDistrict: (currentDistrict, districtLabel) =>
-    set((state) => ({
-      currentDistrict,
-      districtLabel,
-      discoveredLocations: state.discoveredLocations.includes(currentDistrict)
-        ? state.discoveredLocations
-        : [...state.discoveredLocations, currentDistrict]
-    })),
+    set((state) => {
+      const isNew = !state.discoveredLocations.includes(currentDistrict);
+      const nextXp = isNew ? state.xp + 40 : state.xp;
+      const nextWallet = isNew ? state.wallet + 100 : state.wallet;
+      return {
+        currentDistrict,
+        districtLabel,
+        wallet: nextWallet,
+        xp: nextXp,
+        discoveredLocations: isNew
+          ? [...state.discoveredLocations, currentDistrict]
+          : state.discoveredLocations,
+        missionBanner: isNew
+          ? `Discovered ${districtLabel}! +₹100 • +40 XP`
+          : state.missionBanner
+      };
+    }),
   setInteractionPrompt: (interactionPrompt) => set({ interactionPrompt }),
   setFps: (fps) => set({ fps }),
   setSprinting: (isSprinting) => set({ isSprinting }),
@@ -385,32 +422,100 @@ export const useGameStore = create<GameState>((set) => ({
   setHonking: (isHonking) => set({ isHonking }),
   setVehicleTelemetry: (speedKmh, handbrakeActive, vehicleGear = 'N') =>
     set({ speedKmh, handbrakeActive, vehicleGear }),
-  startMission: (mission) =>
+  startMission: (mission) => {
+    const first = mission.checkpoints[0];
     set({
+      missionStatus: 'active',
+      isPaused: false,
+      pausedAtMs: null,
+      menuSubpanel: 'none',
       activeMission: {
-        ...mission,
+        id: mission.id,
+        type: mission.type,
+        title: mission.title,
+        description: mission.description,
+        checkpoints: mission.checkpoints,
+        currentCheckpointIdx: 0,
+        targetLabel: first.label,
+        targetPos: first.pos,
+        radius: first.radius,
+        requireStop: Boolean(first.requireStop),
+        rewardRupees: mission.rewardRupees,
+        rewardXp: mission.rewardXp,
+        timeLimitSec: mission.timeLimitSec,
         startedAtMs: Date.now()
       },
       missionBanner: `Mission Started: ${mission.title}`
+    });
+  },
+  advanceMissionCheckpoint: () =>
+    set((state) => {
+      const m = state.activeMission;
+      if (!m) return state;
+      const nextIdx = m.currentCheckpointIdx + 1;
+      if (nextIdx >= m.checkpoints.length) return state;
+      const nextCp = m.checkpoints[nextIdx];
+      return {
+        activeMission: {
+          ...m,
+          currentCheckpointIdx: nextIdx,
+          targetLabel: nextCp.label,
+          targetPos: nextCp.pos,
+          radius: nextCp.radius,
+          requireStop: Boolean(nextCp.requireStop)
+        },
+        missionBanner: `Checkpoint ${nextIdx}/${m.checkpoints.length} • Next: ${nextCp.label}`
+      };
     }),
   completeActiveMission: () =>
     set((state) => {
       if (!state.activeMission) return state;
       const m = state.activeMission;
       const alreadyDone = state.completedMissionIds.includes(m.id);
+      const elapsedSec = Math.max(0.1, Number(((Date.now() - m.startedAtMs) / 1000).toFixed(1)));
+      const prevBest = state.missionBestTimes[m.id];
+      const nextBest = prevBest === undefined ? elapsedSec : Math.min(prevBest, elapsedSec);
+
+      const nextXp = alreadyDone ? state.xp : state.xp + m.rewardXp;
+      const nextWallet = alreadyDone ? state.wallet : state.wallet + m.rewardRupees;
+
+      const newlyUnlockedVehicles = VEHICLE_ORDER.filter(
+        (kind) =>
+          VEHICLE_SPECS[kind].unlockXp > state.xp && VEHICLE_SPECS[kind].unlockXp <= nextXp
+      ).map((kind) => VEHICLE_SPECS[kind].label);
+
+      const unlockSuffix =
+        newlyUnlockedVehicles.length > 0
+          ? ` • Unlocked: ${newlyUnlockedVehicles.join(', ')}!`
+          : '';
+
       return {
         activeMission: null,
-        wallet: state.wallet + m.rewardRupees,
-        xp: state.xp + m.rewardXp,
+        missionStatus: 'completed',
+        wallet: nextWallet,
+        xp: nextXp,
         completedMissionIds: alreadyDone
           ? state.completedMissionIds
           : [...state.completedMissionIds, m.id],
-        missionBanner: `Mission Complete! +₹${m.rewardRupees} • +${m.rewardXp} XP`
+        missionBestTimes: { ...state.missionBestTimes, [m.id]: nextBest },
+        missionBanner: alreadyDone
+          ? `${m.title} Complete (Replay • ${elapsedSec}s • Best ${nextBest}s)`
+          : `Mission Complete! +₹${m.rewardRupees} • +${m.rewardXp} XP (${elapsedSec}s)${unlockSuffix}`
+      };
+    }),
+  cancelActiveMission: () =>
+    set((state) => {
+      if (!state.activeMission) return state;
+      return {
+        activeMission: null,
+        missionStatus: 'cancelled',
+        missionBanner: `Mission Cancelled: ${state.activeMission.title} (Free Exploration)`
       };
     }),
   failActiveMission: (reason) =>
     set({
       activeMission: null,
+      missionStatus: 'failed',
       missionBanner: `Mission Failed: ${reason}`
     }),
   clearMissionBanner: () => set({ missionBanner: null })

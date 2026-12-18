@@ -1,8 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CENTRAL_DELHI_MISSIONS, type MissionDef } from '../game/missions/missionDefs';
 import { DEFAULT_GAME_SETTINGS } from '../game/systems/settingsStorage';
 import { useGameStore } from './gameStore';
 
-describe('gameStore menu, pause, settings & mission lifecycle', () => {
+const MULTI_STAGE_MISSION: MissionDef = {
+  id: 'test-mission',
+  type: 'passenger-drop',
+  title: 'Test Mission',
+  description: 'Drive',
+  startLabel: 'Start',
+  startPos: [0, 0, 0],
+  checkpoints: [
+    { label: 'Pickup', pos: [0, 0, -25], radius: 10, requireStop: true },
+    { label: 'Dropoff', pos: [0, 0, -50], radius: 12 }
+  ],
+  rewardRupees: 100,
+  rewardXp: 50,
+  timeLimitSec: 60
+};
+
+describe('gameStore menu, pause, settings & mission progression', () => {
   afterEach(() => {
     vi.useRealTimers();
     useGameStore.setState({
@@ -12,15 +29,17 @@ describe('gameStore menu, pause, settings & mission lifecycle', () => {
       pausedAtMs: null,
       showDebug: false,
       activeMission: null,
+      missionStatus: 'idle',
       settings: { ...DEFAULT_GAME_SETTINGS },
       wallet: 500,
       xp: 0,
       completedMissionIds: [],
+      missionBestTimes: {},
       discoveredLocations: ['kartavya-path']
     });
   });
 
-  it('transitions cleanly between main menu, playing, and mission restart', () => {
+  it('transitions cleanly between main menu, playing, checkpoints, and mission restart', () => {
     expect(useGameStore.getState().screen).toBe('main-menu');
 
     useGameStore.getState().startNewGame();
@@ -30,18 +49,13 @@ describe('gameStore menu, pause, settings & mission lifecycle', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
-    useGameStore.getState().startMission({
-      id: 'test-mission',
-      title: 'Test Mission',
-      description: 'Drive',
-      targetLabel: 'Target',
-      targetPos: [0, 0, -50],
-      radius: 12,
-      rewardRupees: 100,
-      rewardXp: 50,
-      timeLimitSec: 60
-    });
+    useGameStore.getState().startMission(MULTI_STAGE_MISSION);
     const firstStart = useGameStore.getState().activeMission!.startedAtMs;
+    expect(useGameStore.getState().activeMission!.targetLabel).toBe('Pickup');
+
+    useGameStore.getState().advanceMissionCheckpoint();
+    expect(useGameStore.getState().activeMission!.currentCheckpointIdx).toBe(1);
+    expect(useGameStore.getState().activeMission!.targetLabel).toBe('Dropoff');
 
     vi.advanceTimersByTime(5000);
     useGameStore.getState().setPaused(true);
@@ -55,14 +69,48 @@ describe('gameStore menu, pause, settings & mission lifecycle', () => {
     vi.advanceTimersByTime(4000);
     useGameStore.getState().restartActiveMission();
     expect(useGameStore.getState().isPaused).toBe(false);
+    expect(useGameStore.getState().activeMission!.currentCheckpointIdx).toBe(0);
     expect(useGameStore.getState().activeMission!.startedAtMs).toBe(Date.now());
+
+    useGameStore.getState().cancelActiveMission();
+    expect(useGameStore.getState().activeMission).toBeNull();
+    expect(useGameStore.getState().missionStatus).toBe('cancelled');
 
     useGameStore.getState().returnToMainMenu();
     expect(useGameStore.getState().screen).toBe('main-menu');
-    expect(useGameStore.getState().activeMission).toBeNull();
   });
 
-  it('updates and resets settings and closes menu subpanels on togglePaused', () => {
+  it('grants mission and district rewards once while updating best completion times', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+    useGameStore.getState().startNewGame();
+
+    const mission = CENTRAL_DELHI_MISSIONS[0];
+    useGameStore.getState().startMission(mission);
+    vi.advanceTimersByTime(15000);
+    useGameStore.getState().completeActiveMission();
+
+    expect(useGameStore.getState().wallet).toBe(500 + mission.rewardRupees);
+    expect(useGameStore.getState().xp).toBe(mission.rewardXp);
+    expect(useGameStore.getState().missionBestTimes[mission.id]).toBe(15);
+
+    // Replay faster: best time updates, but rewards are NOT duplicated
+    useGameStore.getState().startMission(mission);
+    vi.advanceTimersByTime(9000);
+    useGameStore.getState().completeActiveMission();
+
+    expect(useGameStore.getState().wallet).toBe(500 + mission.rewardRupees);
+    expect(useGameStore.getState().xp).toBe(mission.rewardXp);
+    expect(useGameStore.getState().missionBestTimes[mission.id]).toBe(9);
+
+    // District discovery grants one-time exploration bonus
+    useGameStore.getState().setDistrict('india-gate', 'India Gate');
+    useGameStore.getState().setDistrict('india-gate', 'India Gate');
+    expect(useGameStore.getState().wallet).toBe(500 + mission.rewardRupees + 100);
+    expect(useGameStore.getState().xp).toBe(mission.rewardXp + 40);
+  });
+
+  it('updates and resets settings, toggles camera mode, and spawns customized garage vehicle', () => {
     useGameStore.getState().updateSettings({ masterVolume: 0.35, graphicsQuality: 'medium' });
     expect(useGameStore.getState().settings.masterVolume).toBe(0.35);
     expect(useGameStore.getState().settings.graphicsQuality).toBe('medium');
@@ -77,9 +125,7 @@ describe('gameStore menu, pause, settings & mission lifecycle', () => {
 
     useGameStore.getState().toggleDebug();
     expect(useGameStore.getState().showDebug).toBe(true);
-  });
 
-  it('toggles camera mode and spawns customized garage vehicle cleanly', () => {
     expect(useGameStore.getState().cameraMode).toBe('third-person');
     useGameStore.getState().toggleCameraMode();
     expect(useGameStore.getState().cameraMode).toBe('first-person');

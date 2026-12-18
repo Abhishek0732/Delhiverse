@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
+  isVehicleColorUnlocked,
   isVehicleUnlocked,
   VEHICLE_ORDER,
   VEHICLE_SPECS,
@@ -38,7 +39,11 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
   const spawnGarageVehicleInWorld = useGameStore((s) => s.spawnGarageVehicleInWorld);
 
   const spec = VEHICLE_SPECS[selectedKind];
-  const activePaint = vehiclePaintMap[selectedKind] ?? spec.colorOptions[0].hex;
+  const storedPaint = vehiclePaintMap[selectedKind] ?? spec.colorOptions[0].hex;
+  const storedOption = spec.colorOptions.find((c) => c.hex === storedPaint) ?? spec.colorOptions[0];
+  const activePaint = isVehicleColorUnlocked(storedOption, xp)
+    ? storedPaint
+    : spec.colorOptions[0].hex;
   const unlocked = isVehicleUnlocked(selectedKind, xp);
 
   const speedPct = Math.round((spec.maxForwardSpeed / 30) * 100);
@@ -117,19 +122,29 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
           </div>
 
           <div className="garage-colors">
-            <div className="hud-eyebrow">PAINT COLOR</div>
+            <div className="hud-eyebrow">PAINT COLOR (XP: {xp})</div>
             <div className="garage-swatches">
-              {spec.colorOptions.map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  title={c.label}
-                  aria-label={c.label}
-                  className={`garage-swatch ${activePaint === c.hex ? 'selected' : ''}`}
-                  style={{ backgroundColor: c.hex }}
-                  onClick={() => setVehiclePaint(selectedKind, c.hex)}
-                />
-              ))}
+              {spec.colorOptions.map((c) => {
+                const colorUnlocked = isVehicleColorUnlocked(c, xp);
+                return (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    disabled={!colorUnlocked}
+                    title={
+                      colorUnlocked
+                        ? c.label
+                        : `${c.label} (Unlocks at ${c.unlockXp ?? 0} XP)`
+                    }
+                    aria-label={c.label}
+                    className={`garage-swatch ${activePaint === c.hex ? 'selected' : ''} ${
+                      !colorUnlocked ? 'locked' : ''
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                    onClick={() => setVehiclePaint(selectedKind, c.hex)}
+                  />
+                );
+              })}
             </div>
           </div>
         </div>

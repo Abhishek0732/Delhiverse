@@ -1,12 +1,35 @@
 import { z } from 'zod';
 
+export type MissionType =
+  | 'landmark-visit'
+  | 'passenger-drop'
+  | 'city-delivery'
+  | 'checkpoint-drive'
+  | 'free-exploration';
+
+export const MissionCheckpointSchema = z.object({
+  label: z.string(),
+  pos: z.tuple([z.number(), z.number(), z.number()]),
+  radius: z.number().positive(),
+  requireStop: z.boolean().optional()
+});
+
+export type MissionCheckpoint = z.infer<typeof MissionCheckpointSchema>;
+
 export const MissionSchema = z.object({
   id: z.string(),
+  type: z.enum([
+    'landmark-visit',
+    'passenger-drop',
+    'city-delivery',
+    'checkpoint-drive',
+    'free-exploration'
+  ]),
   title: z.string(),
   description: z.string(),
-  targetLabel: z.string(),
-  targetPos: z.tuple([z.number(), z.number(), z.number()]),
-  radius: z.number().positive(),
+  startLabel: z.string(),
+  startPos: z.tuple([z.number(), z.number(), z.number()]),
+  checkpoints: z.array(MissionCheckpointSchema).min(1),
   rewardRupees: z.number().int().positive(),
   rewardXp: z.number().int().positive(),
   timeLimitSec: z.number().positive().nullable()
@@ -17,95 +40,142 @@ export type MissionDef = z.infer<typeof MissionSchema>;
 const RAW_MISSIONS: MissionDef[] = [
   {
     id: 'india-gate-overlook',
+    type: 'landmark-visit',
     title: 'India Gate Tour',
-    description: 'Enter the Delhi Cruiser (E) and drive down Kartavya Path to the India Gate overlook.',
-    targetLabel: 'India Gate North Overlook',
-    targetPos: [0, 0, -142],
-    radius: 10,
+    description:
+      'Drive down Kartavya Path and come to a stop at the India Gate North Overlook.',
+    startLabel: 'Kartavya Path Spawn',
+    startPos: [0, 0, 24],
+    checkpoints: [
+      { label: 'India Gate North Overlook', pos: [0, 0, -142], radius: 10, requireStop: true }
+    ],
     rewardRupees: 250,
     rewardXp: 100,
     timeLimitSec: null
   },
   {
     id: 'janpath-express',
+    type: 'city-delivery',
     title: 'Janpath Express',
     description: 'Deliver the architectural survey parcel to Janpath Market before time runs out.',
-    targetLabel: 'Janpath Market Crossing',
-    targetPos: [-88, 0, -15],
-    radius: 10,
+    startLabel: 'Kartavya Path',
+    startPos: [0, 0, -15],
+    checkpoints: [{ label: 'Janpath Market Crossing', pos: [-88, 0, -15], radius: 10 }],
     rewardRupees: 400,
     rewardXp: 150,
     timeLimitSec: 75
   },
   {
-    id: 'raisina-vista-run',
-    title: 'Raisina Vista Run',
-    description: 'Drive south along Kartavya Path to the Raisina Hill Secretariat plaza.',
-    targetLabel: 'Raisina Hill Plaza',
-    targetPos: [0, 0, 149],
-    radius: 11,
-    rewardRupees: 600,
-    rewardXp: 200,
-    timeLimitSec: 90
+    id: 'metro-station-pickup',
+    type: 'passenger-drop',
+    title: 'Metro Commuter Drop',
+    description:
+      'Pick up a commuter at Delhi Metro Station Gate and drop them off at Janpath Market.',
+    startLabel: 'Janpath East',
+    startPos: [45, 0, -15],
+    checkpoints: [
+      {
+        label: 'Pick up: Delhi Metro Station Gate',
+        pos: [112, 0, -15],
+        radius: 11,
+        requireStop: true
+      },
+      {
+        label: 'Drop off: Janpath Market Crossing',
+        pos: [-88, 0, -15],
+        radius: 11,
+        requireStop: true
+      }
+    ],
+    rewardRupees: 550,
+    rewardXp: 180,
+    timeLimitSec: 115
   },
   {
-    id: 'metro-station-pickup',
-    title: 'Metro Station Pickup',
-    description: 'Head east down Janpath to pick up commuters at the Delhi Metro Station.',
-    targetLabel: 'Delhi Metro Station Gate',
-    targetPos: [112, 0, -15],
-    radius: 11,
-    rewardRupees: 450,
-    rewardXp: 160,
-    timeLimitSec: 80
+    id: 'central-vista-circuit',
+    type: 'checkpoint-drive',
+    title: 'Central Vista Circuit',
+    description:
+      'Race cleanly through all four Central Delhi ring checkpoints around India Gate.',
+    startLabel: 'Kartavya Path',
+    startPos: [0, 0, -25],
+    checkpoints: [
+      { label: 'Checkpoint 1: India Gate South', pos: [0, 0, -49], radius: 11 },
+      { label: 'Checkpoint 2: West Ring Avenue', pos: [-99, 0, -15], radius: 11 },
+      { label: 'Checkpoint 3: Raisina Hill Plaza', pos: [0, 0, 149], radius: 11 },
+      { label: 'Finish: East Ring Avenue', pos: [99, 0, 65], radius: 12 }
+    ],
+    rewardRupees: 650,
+    rewardXp: 220,
+    timeLimitSec: 125
   },
   {
     id: 'delhi-mall-dropoff',
+    type: 'passenger-drop',
     title: 'Delhi Mall Drop-Off',
-    description: 'Drive west along Rafi Marg to the Delhi Mall & Select Plaza portico.',
-    targetLabel: 'Delhi Mall Forecourt',
-    targetPos: [-156, 0, 65],
-    radius: 12,
-    rewardRupees: 550,
-    rewardXp: 180,
-    timeLimitSec: 90
+    description:
+      'Collect a shopper at Raisina Hill Plaza and drive west along Rafi Marg to Delhi Mall.',
+    startLabel: 'Raisina Hill Plaza',
+    startPos: [0, 0, 149],
+    checkpoints: [
+      { label: 'Pick up: Raisina Hill Plaza', pos: [0, 0, 149], radius: 11, requireStop: true },
+      { label: 'Drop off: Delhi Mall Forecourt', pos: [-156, 0, 65], radius: 12, requireStop: true }
+    ],
+    rewardRupees: 600,
+    rewardXp: 200,
+    timeLimitSec: 115
   },
   {
     id: 'noida-sector-18-run',
+    type: 'city-delivery',
     title: 'Noida Sector 18 Express',
     description: 'Cross the Yamuna cable-stayed bridge past the Metro into Noida Sector 18.',
-    targetLabel: 'Noida Sector 18 Plaza',
-    targetPos: [275, 0, -15],
-    radius: 13,
+    startLabel: 'Metro Corridor',
+    startPos: [112, 0, -15],
+    checkpoints: [{ label: 'Noida Sector 18 Plaza', pos: [275, 0, -15], radius: 13 }],
     rewardRupees: 900,
     rewardXp: 300,
     timeLimitSec: 110
   },
   {
     id: 'red-fort-heritage',
+    type: 'landmark-visit',
     title: 'Lal Qila Heritage Run',
-    description: 'Drive north past India Gate along Netaji Subhash Marg to the Red Fort Lahori Gate.',
-    targetLabel: 'Red Fort Lahori Gate',
-    targetPos: [0, 0, -270],
-    radius: 12,
+    description:
+      'Drive north past India Gate along Netaji Subhash Marg and stop at Red Fort Lahori Gate.',
+    startLabel: 'India Gate North',
+    startPos: [0, 0, -142],
+    checkpoints: [
+      { label: 'Red Fort Lahori Gate', pos: [0, 0, -270], radius: 12, requireStop: true }
+    ],
     rewardRupees: 750,
     rewardXp: 250,
     timeLimitSec: 95
   },
   {
     id: 'chandni-chowk-bazaar',
-    title: 'Chandni Chowk Spice Run',
-    description: 'Navigate the crowded Chandni Chowk bazaar west of Red Fort to Khari Baoli.',
-    targetLabel: 'Chandni Chowk Bazaar',
-    targetPos: [-72, 0, -256],
-    radius: 12,
+    type: 'free-exploration',
+    title: 'Chandni Chowk Bazaar Walk',
+    description:
+      'Take your time exploring Old Delhi and reach the bustling Khari Baoli spice market.',
+    startLabel: 'Red Fort Junction',
+    startPos: [0, 0, -256],
+    checkpoints: [{ label: 'Chandni Chowk Bazaar', pos: [-72, 0, -256], radius: 12 }],
     rewardRupees: 800,
     rewardXp: 280,
-    timeLimitSec: 100
+    timeLimitSec: null
   }
 ];
 
 export const CENTRAL_DELHI_MISSIONS: MissionDef[] = z.array(MissionSchema).parse(RAW_MISSIONS);
+
+export const MISSION_TYPE_LABELS: Record<MissionType, string> = {
+  'landmark-visit': 'Landmark Visit',
+  'passenger-drop': 'Passenger Drop',
+  'city-delivery': 'City Delivery',
+  'checkpoint-drive': 'Checkpoint Drive',
+  'free-exploration': 'Free Exploration'
+};
 
 /**
  * Picks the next incomplete mission, cycling back to the first once all are completed.
@@ -125,4 +195,22 @@ export function isWithinCheckpoint(
   radius: number
 ): boolean {
   return Math.hypot(x - targetPos[0], z - targetPos[2]) <= radius;
+}
+
+/**
+ * Evaluates whether a checkpoint completion condition is met (including optional stop check).
+ */
+export function isCheckpointSatisfied(
+  x: number,
+  z: number,
+  speedMs: number,
+  checkpoint: MissionCheckpoint
+): boolean {
+  if (!isWithinCheckpoint(x, z, checkpoint.pos, checkpoint.radius)) {
+    return false;
+  }
+  if (checkpoint.requireStop) {
+    return Math.abs(speedMs) <= 2.5;
+  }
+  return true;
 }

@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
+import {
+  CENTRAL_DELHI_MISSIONS,
+  MISSION_TYPE_LABELS
+} from '../../game/missions/missionDefs';
 import type { GraphicsQuality, TrafficDensity } from '../../game/systems/settingsStorage';
 import { useGameStore } from '../../stores/gameStore';
 import { GaragePanel } from './GarageModal';
@@ -254,6 +258,75 @@ function AboutPanel({ onBack }: { onBack: () => void }) {
   );
 }
 
+function MissionsPanel({ onBack }: { onBack: () => void }) {
+  const activeMission = useGameStore((s) => s.activeMission);
+  const completedMissionIds = useGameStore((s) => s.completedMissionIds);
+  const missionBestTimes = useGameStore((s) => s.missionBestTimes);
+  const startMission = useGameStore((s) => s.startMission);
+  const cancelActiveMission = useGameStore((s) => s.cancelActiveMission);
+
+  return (
+    <div className="menu-card menu-subpanel missions-panel" role="dialog" aria-label="DelhiVerse Missions">
+      <div className="menu-header-row">
+        <div>
+          <div className="hud-eyebrow">ACTIVITIES &amp; PROGRESSION</div>
+          <h2 className="menu-title">Delhi Missions</h2>
+        </div>
+        <button type="button" className="menu-link-btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+
+      <div className="missions-list">
+        {CENTRAL_DELHI_MISSIONS.map((m) => {
+          const isCompleted = completedMissionIds.includes(m.id);
+          const isActive = activeMission?.id === m.id;
+          const bestSec = missionBestTimes[m.id];
+
+          return (
+            <div key={m.id} className={`mission-row-card ${isActive ? 'active' : ''}`}>
+              <div className="mission-row-info">
+                <div className="hud-eyebrow">
+                  {MISSION_TYPE_LABELS[m.type].toUpperCase()}
+                  {m.timeLimitSec ? ` • ${m.timeLimitSec}s` : ' • UNTIMED'}
+                  {isCompleted ? ' • COMPLETED' : ''}
+                  {bestSec !== undefined ? ` • BEST ${bestSec}s` : ''}
+                </div>
+                <div className="mission-row-title">{m.title}</div>
+                <div className="mission-row-desc">{m.description}</div>
+                <div className="mission-row-reward">
+                  {isCompleted
+                    ? 'Reward already claimed (replay for best time)'
+                    : `First-Clear Reward: ₹${m.rewardRupees} • ${m.rewardXp} XP`}
+                </div>
+              </div>
+              <div className="mission-row-actions">
+                {isActive ? (
+                  <button
+                    type="button"
+                    className="menu-danger-btn"
+                    onClick={() => cancelActiveMission()}
+                  >
+                    Cancel
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="hud-button"
+                    onClick={() => startMission(m)}
+                  >
+                    {isCompleted ? 'Replay' : 'Start'}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function MainMenu() {
   const hasSave = useGameStore((s) => s.hasSave);
   const menuSubpanel = useGameStore((s) => s.menuSubpanel);
@@ -354,6 +427,7 @@ export function PauseMenu() {
       {menuSubpanel === 'settings' && <SettingsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'garage' && <GaragePanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'missions' && <MissionsPanel onBack={() => setMenuSubpanel('none')} />}
 
       {menuSubpanel === 'none' && (
         <div className="menu-card hud-pause-modal" role="dialog" aria-label="Game Paused">
@@ -408,6 +482,13 @@ export function PauseMenu() {
                 onClick={() => setMenuSubpanel('garage')}
               >
                 Vehicle Garage
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('missions')}
+              >
+                Missions ({completedMissionIds.length}/8)
               </button>
               {activeMission && (
                 <button

@@ -3,6 +3,7 @@ export type VehicleKind = 'cruiser' | 'sedan' | 'auto' | 'bus';
 export interface VehicleColorOption {
   label: string;
   hex: string;
+  unlockXp?: number;
 }
 
 export interface VehicleSpec {
@@ -44,10 +45,10 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     firstPersonOffset: [0, 1.48, -1.05],
     unlockXp: 0,
     colorOptions: [
-      { label: 'Taxi White', hex: '#f1f5f9' },
-      { label: 'Saffron Gold', hex: '#f59e0b' },
-      { label: 'Midnight Blue', hex: '#1e3a8a' },
-      { label: 'Heritage Maroon', hex: '#7f1d1d' }
+      { label: 'Taxi White', hex: '#f1f5f9', unlockXp: 0 },
+      { label: 'Saffron Gold', hex: '#f59e0b', unlockXp: 0 },
+      { label: 'Midnight Blue', hex: '#1e3a8a', unlockXp: 150 },
+      { label: 'Heritage Maroon', hex: '#7f1d1d', unlockXp: 250 }
     ]
   },
   sedan: {
@@ -66,12 +67,12 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     cameraDist: 7.8,
     cameraHeight: 1.35,
     firstPersonOffset: [0, 1.44, -1.0],
-    unlockXp: 0,
+    unlockXp: 100,
     colorOptions: [
-      { label: 'Slate Silver', hex: '#94a3b8' },
-      { label: 'Pearl White', hex: '#e2e8f0' },
-      { label: 'Royal Blue', hex: '#1e40af' },
-      { label: 'Charcoal', hex: '#334155' }
+      { label: 'Slate Silver', hex: '#94a3b8', unlockXp: 0 },
+      { label: 'Pearl White', hex: '#e2e8f0', unlockXp: 0 },
+      { label: 'Royal Blue', hex: '#1e40af', unlockXp: 150 },
+      { label: 'Charcoal', hex: '#334155', unlockXp: 250 }
     ]
   },
   auto: {
@@ -92,10 +93,10 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     firstPersonOffset: [0, 1.42, -0.75],
     unlockXp: 0,
     colorOptions: [
-      { label: 'Delhi Green', hex: '#15803d' },
-      { label: 'CNG Emerald', hex: '#059669' },
-      { label: 'Bajaj Teal', hex: '#0f766e' },
-      { label: 'Saffron Trim', hex: '#b45309' }
+      { label: 'Delhi Green', hex: '#15803d', unlockXp: 0 },
+      { label: 'CNG Emerald', hex: '#059669', unlockXp: 0 },
+      { label: 'Bajaj Teal', hex: '#0f766e', unlockXp: 150 },
+      { label: 'Saffron Trim', hex: '#b45309', unlockXp: 250 }
     ]
   },
   bus: {
@@ -114,12 +115,12 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     cameraDist: 12.2,
     cameraHeight: 2.4,
     firstPersonOffset: [0, 2.18, -3.92],
-    unlockXp: 0,
+    unlockXp: 250,
     colorOptions: [
-      { label: 'DTC Crimson', hex: '#dc2626' },
-      { label: 'AC Metro Blue', hex: '#1d4ed8' },
-      { label: 'Cluster Orange', hex: '#ea580c' },
-      { label: 'Electric Green', hex: '#15803d' }
+      { label: 'DTC Crimson', hex: '#dc2626', unlockXp: 0 },
+      { label: 'AC Metro Blue', hex: '#1d4ed8', unlockXp: 0 },
+      { label: 'Cluster Orange', hex: '#ea580c', unlockXp: 250 },
+      { label: 'Electric Green', hex: '#15803d', unlockXp: 350 }
     ]
   }
 };
@@ -128,6 +129,10 @@ export const VEHICLE_ORDER: VehicleKind[] = ['cruiser', 'sedan', 'auto', 'bus'];
 
 export function isVehicleUnlocked(kind: VehicleKind, xp: number): boolean {
   return xp >= VEHICLE_SPECS[kind].unlockXp;
+}
+
+export function isVehicleColorUnlocked(color: VehicleColorOption, xp: number): boolean {
+  return xp >= (color.unlockXp ?? 0);
 }
 
 export interface EnterableCandidate {

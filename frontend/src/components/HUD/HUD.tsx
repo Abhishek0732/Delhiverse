@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import { CAR_RADIO_TRACKS } from '../../game/audio/musicTracks';
-import { selectNextMission } from '../../game/missions/missionDefs';
+import { MISSION_TYPE_LABELS, selectNextMission } from '../../game/missions/missionDefs';
 import { computeCompassHeading } from '../../game/systems/movementMath';
 import { worldRuntime } from '../../game/systems/worldRuntime';
 import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
@@ -53,6 +53,7 @@ export function HUD() {
   const toggleMuted = useGameStore((s) => s.toggleMuted);
   const nextRadioTrack = useGameStore((s) => s.nextRadioTrack);
   const startMission = useGameStore((s) => s.startMission);
+  const cancelActiveMission = useGameStore((s) => s.cancelActiveMission);
   const clearMissionBanner = useGameStore((s) => s.clearMissionBanner);
 
   const currentTrack = CAR_RADIO_TRACKS[radioTrackIndex % CAR_RADIO_TRACKS.length];
@@ -142,21 +143,38 @@ export function HUD() {
 
           {activeMission ? (
             <div className="hud-card hud-mission-card">
-              <div className="hud-eyebrow">
-                MISSION • {activeMission.title.toUpperCase()}
-                {remainingSec !== null ? ` • ${remainingSec}s` : ''}
+              <div className="hud-mission-head">
+                <div className="hud-eyebrow">
+                  {MISSION_TYPE_LABELS[activeMission.type].toUpperCase()} •{' '}
+                  {activeMission.title.toUpperCase()}
+                  {activeMission.checkpoints.length > 1
+                    ? ` (${activeMission.currentCheckpointIdx + 1}/${activeMission.checkpoints.length})`
+                    : ''}
+                  {remainingSec !== null ? ` • ${remainingSec}s` : ''}
+                </div>
+                <button
+                  type="button"
+                  className="hud-mission-cancel"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    cancelActiveMission();
+                  }}
+                >
+                  Cancel
+                </button>
               </div>
               <div className="hud-mission-desc">{activeMission.description}</div>
               <div className="hud-mission-target">
-                Target: <strong>{activeMission.targetLabel}</strong> • Reward: ₹
+                Target: <strong>{activeMission.targetLabel}</strong>
+                {activeMission.requireStop ? ' (Stop inside)' : ''} • Reward: ₹
                 {activeMission.rewardRupees}
               </div>
             </div>
           ) : (
             <div className="hud-card hud-mission-card">
-              <div className="hud-eyebrow">FREE ROAM</div>
+              <div className="hud-eyebrow">FREE EXPLORATION</div>
               <div className="hud-mission-desc">
-                Press <strong>M</strong> to start the next Central Delhi mission.
+                Press <strong>M</strong> to start the next mission or explore Delhi freely.
               </div>
             </div>
           )}
