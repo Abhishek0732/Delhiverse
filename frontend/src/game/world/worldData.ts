@@ -395,6 +395,46 @@ export function getPromenadeBenchPositions(): Array<{
   return benches;
 }
 
+export interface KioskSpec {
+  id: string;
+  pos: [number, number, number];
+  rotY: number;
+  title: string;
+  subtitle: string;
+  awningColor: string;
+  signBg: string;
+}
+
+export const PROMENADE_KIOSKS: KioskSpec[] = [
+  {
+    id: 'kiosk-chai-north',
+    pos: [-18.5, 0, 18],
+    rotY: Math.PI / 2,
+    title: 'INDIA GATE CHAI POINT',
+    subtitle: 'MASALA CHAI • BUN MASKA',
+    awningColor: '#d97706',
+    signBg: '#78350f'
+  },
+  {
+    id: 'kiosk-icecream-east',
+    pos: [18.5, 0, 38],
+    rotY: -Math.PI / 2,
+    title: 'DELHI KULFI & SHIKANJI',
+    subtitle: 'COLD NIMBU PANI • KULFI',
+    awningColor: '#0284c7',
+    signBg: '#0c4a6e'
+  },
+  {
+    id: 'kiosk-vista-info',
+    pos: [-18.5, 0, 98],
+    rotY: Math.PI / 2,
+    title: 'CENTRAL VISTA KIOSK',
+    subtitle: 'HERITAGE MAP • SOUVENIRS',
+    awningColor: '#059669',
+    signBg: '#064e3b'
+  }
+];
+
 export const OUTER_DISTRICT_ZONES: DistrictZoneSpec[] = [
   { id: 'red-fort', district: 'red-fort', center: [0, -295], loadRadius: 340, unloadRadius: 390 },
   { id: 'delhi-mall', district: 'delhi-mall', center: [-178, 65], loadRadius: 340, unloadRadius: 390 },

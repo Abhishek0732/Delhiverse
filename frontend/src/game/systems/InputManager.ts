@@ -3,6 +3,8 @@ export interface InputSnapshot {
   backward: boolean;
   left: boolean;
   right: boolean;
+  moveX: number;
+  moveY: number;
   sprint: boolean;
   jump: boolean;
   interact: boolean;
@@ -12,6 +14,7 @@ export interface InputSnapshot {
 export interface HotkeyHandlers {
   onTogglePause?: () => void;
   onCycleTime?: () => void;
+  onCycleWeather?: () => void;
   onStartMission?: () => void;
   onNextRadio?: () => void;
   onToggleMute?: () => void;
@@ -21,6 +24,7 @@ export interface HotkeyHandlers {
   onHornStop?: () => void;
   onToggleDebug?: () => void;
   onUserGesture?: () => void;
+  onBackgroundHide?: () => void;
 }
 
 export interface KeyEventLike {
@@ -57,6 +61,15 @@ export class InputManager {
   private jumpQueued = false;
   private interactQueued = false;
   private resetQueued = false;
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchSprint = false;
+  private touchJump = false;
+  private touchForward = false;
+  private touchBackward = false;
+  private touchLeft = false;
+  private touchRight = false;
+  private touchHornActive = false;
   private lookDeltaX = 0;
   private lookDeltaY = 0;
   private zoomDelta = 0;
@@ -80,6 +93,7 @@ export class InputManager {
   private readonly onVisibilityChangeBound = () => {
     if (typeof document !== 'undefined' && document.hidden) {
       this.clearKeys();
+      this.hotkeys.onBackgroundHide?.();
     }
   };
 
@@ -137,15 +151,78 @@ export class InputManager {
   }
 
   clearKeys(): void {
-    const hadHorn = this.keys.has('KeyH');
+    const hadHorn = this.keys.has('KeyH') || this.touchHornActive;
     this.keys.clear();
     this.jumpQueued = false;
     this.interactQueued = false;
     this.resetQueued = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.touchSprint = false;
+    this.touchJump = false;
+    this.touchForward = false;
+    this.touchBackward = false;
+    this.touchLeft = false;
+    this.touchRight = false;
+    this.touchHornActive = false;
     this.isDragging = false;
     if (hadHorn) {
       this.hotkeys.onHornStop?.();
     }
+  }
+
+  setTouchAxes(x: number, y: number): void {
+    if (this.paused) return;
+    this.touchMoveX = Math.max(-1, Math.min(1, x));
+    this.touchMoveY = Math.max(-1, Math.min(1, y));
+  }
+
+  setTouchDirectional(
+    dir: 'forward' | 'backward' | 'left' | 'right' | 'sprint' | 'jump',
+    active: boolean
+  ): void {
+    if (this.paused && active) return;
+    if (dir === 'forward') this.touchForward = active;
+    if (dir === 'backward') this.touchBackward = active;
+    if (dir === 'left') this.touchLeft = active;
+    if (dir === 'right') this.touchRight = active;
+    if (dir === 'sprint') this.touchSprint = active;
+    if (dir === 'jump') {
+      if (active && !this.touchJump) {
+        this.jumpQueued = true;
+      }
+      this.touchJump = active;
+    }
+  }
+
+  triggerAction(action: 'interact' | 'reset'): void {
+    if (this.paused) return;
+    this.hotkeys.onUserGesture?.();
+    if (action === 'interact') this.interactQueued = true;
+    if (action === 'reset') this.resetQueued = true;
+  }
+
+  setTouchHorn(active: boolean): void {
+    if (this.paused && active) return;
+    if (active === this.touchHornActive) return;
+    this.touchHornActive = active;
+    if (active) {
+      this.hotkeys.onUserGesture?.();
+      this.hotkeys.onHornStart?.();
+    } else {
+      this.hotkeys.onHornStop?.();
+    }
+  }
+
+  addTouchLookDelta(dx: number, dy: number): void {
+    if (this.paused) return;
+    this.lookDeltaX += dx;
+    this.lookDeltaY += dy;
+  }
+
+  addTouchZoom(dz: number): void {
+    if (this.paused) return;
+    this.zoomDelta += dz;
   }
 
   resetLookDelta(): void {
@@ -161,6 +238,8 @@ export class InputManager {
         backward: false,
         left: false,
         right: false,
+        moveX: 0,
+        moveY: 0,
         sprint: false,
         jump: false,
         interact: false,
@@ -168,13 +247,28 @@ export class InputManager {
       };
     }
 
+    const kbForward = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const kbBackward = this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    const kbLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
+    const kbRight = this.keys.has('KeyD') || this.keys.has('ArrowRight');
+
+    const kbX = (kbRight ? 1 : 0) - (kbLeft ? 1 : 0);
+    const kbY = (kbForward ? 1 : 0) - (kbBackward ? 1 : 0);
+    const touchBtnX = (this.touchRight ? 1 : 0) - (this.touchLeft ? 1 : 0);
+    const touchBtnY = (this.touchForward ? 1 : 0) - (this.touchBackward ? 1 : 0);
+
+    const moveX = Math.max(-1, Math.min(1, kbX + touchBtnX + this.touchMoveX));
+    const moveY = Math.max(-1, Math.min(1, kbY + touchBtnY + this.touchMoveY));
+
     const snapshot: InputSnapshot = {
-      forward: this.keys.has('KeyW') || this.keys.has('ArrowUp'),
-      backward: this.keys.has('KeyS') || this.keys.has('ArrowDown'),
-      left: this.keys.has('KeyA') || this.keys.has('ArrowLeft'),
-      right: this.keys.has('KeyD') || this.keys.has('ArrowRight'),
-      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
-      jump: this.jumpQueued || this.keys.has('Space'),
+      forward: kbForward || this.touchForward || this.touchMoveY > 0.25,
+      backward: kbBackward || this.touchBackward || this.touchMoveY < -0.25,
+      left: kbLeft || this.touchLeft || this.touchMoveX < -0.25,
+      right: kbRight || this.touchRight || this.touchMoveX > 0.25,
+      moveX,
+      moveY,
+      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint,
+      jump: this.jumpQueued || this.keys.has('Space') || this.touchJump,
       interact: this.interactQueued,
       reset: this.resetQueued
     };
@@ -233,6 +327,7 @@ export class InputManager {
       if (e.code === 'KeyE') this.interactQueued = true;
       if (e.code === 'KeyR') this.resetQueued = true;
       if (e.code === 'KeyT') this.hotkeys.onCycleTime?.();
+      if (e.code === 'KeyV') this.hotkeys.onCycleWeather?.();
       if (e.code === 'KeyM') this.hotkeys.onStartMission?.();
       if (e.code === 'KeyN') this.hotkeys.onNextRadio?.();
       if (e.code === 'KeyU') this.hotkeys.onToggleMute?.();

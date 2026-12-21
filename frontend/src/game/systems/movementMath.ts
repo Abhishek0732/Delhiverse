@@ -6,6 +6,8 @@ export interface MovementInput {
   left: boolean;
   right: boolean;
   sprint: boolean;
+  moveX?: number;
+  moveY?: number;
 }
 
 export interface HorizontalVelocity {
@@ -19,23 +21,28 @@ export const WALK_SPEED = 5.5;
 export const SPRINT_SPEED = 10.5;
 
 /**
- * Computes camera-relative XZ movement velocity and facing yaw from digital inputs.
+ * Computes camera-relative XZ movement velocity and facing yaw from digital or analog inputs.
  * Camera yaw = 0 faces toward -Z (north toward India Gate).
  */
 export function computeCameraRelativeMovement(
   input: MovementInput,
   cameraYaw: number
 ): HorizontalVelocity {
-  const localZ = (input.backward ? 1 : 0) - (input.forward ? 1 : 0);
-  const localX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const localZ =
+    input.moveY !== undefined
+      ? -input.moveY
+      : (input.backward ? 1 : 0) - (input.forward ? 1 : 0);
+  const localX =
+    input.moveX !== undefined ? input.moveX : (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
-  if (localX === 0 && localZ === 0) {
+  const rawLen = Math.hypot(localX, localZ);
+  if (rawLen < 0.05) {
     return { vx: 0, vz: 0, speed: 0, targetYaw: null };
   }
 
-  const length = Math.hypot(localX, localZ);
-  const nx = localX / length;
-  const nz = localZ / length;
+  const magnitude = Math.min(1, rawLen);
+  const nx = localX / rawLen;
+  const nz = localZ / rawLen;
 
   const cosYaw = Math.cos(cameraYaw);
   const sinYaw = Math.sin(cameraYaw);
@@ -43,7 +50,8 @@ export function computeCameraRelativeMovement(
   const worldX = nx * cosYaw + nz * sinYaw;
   const worldZ = -nx * sinYaw + nz * cosYaw;
 
-  const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
+  const maxSpeed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
+  const speed = maxSpeed * magnitude;
   return {
     vx: worldX * speed,
     vz: worldZ * speed,

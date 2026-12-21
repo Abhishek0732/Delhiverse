@@ -14,6 +14,9 @@ export function AudioController() {
   const isMuted = useGameStore((s) => s.isMuted);
   const masterVolume = useGameStore((s) => s.settings.masterVolume);
   const musicVolume = useGameStore((s) => s.settings.musicVolume);
+  const sfxVolume = useGameStore((s) => s.settings.sfxVolume);
+  const weather = useGameStore((s) => s.weather);
+  const weatherEffects = useGameStore((s) => s.settings.weatherEffects);
   const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const completedCount = useGameStore((s) => s.completedMissionIds.length);
   const prevCompletedRef = useRef(completedCount);
@@ -67,6 +70,14 @@ export function AudioController() {
   useEffect(() => {
     audioManager.setMusicVolume(musicVolume);
   }, [musicVolume]);
+
+  useEffect(() => {
+    audioManager.setSfxVolume(sfxVolume);
+  }, [sfxVolume]);
+
+  useEffect(() => {
+    audioManager.setWeather(weather, weatherEffects);
+  }, [weather, weatherEffects]);
 
   useEffect(() => {
     audioManager.setTrackIndex(radioTrackIndex);

@@ -38,6 +38,22 @@ describe('computeCameraRelativeMovement', () => {
     expect(result.vx).toBeGreaterThan(0);
     expect(result.vz).toBeLessThan(0);
   });
+
+  it('scales velocity proportionally for analog joystick input and ignores small deadzone noise', () => {
+    const halfTilt = computeCameraRelativeMovement(
+      { forward: false, backward: false, left: false, right: false, sprint: false, moveX: 0, moveY: 0.5 },
+      0
+    );
+    expect(halfTilt.vx).toBeCloseTo(0, 5);
+    expect(halfTilt.vz).toBeCloseTo(-WALK_SPEED * 0.5, 5);
+    expect(halfTilt.speed).toBeCloseTo(WALK_SPEED * 0.5, 5);
+
+    const deadzone = computeCameraRelativeMovement(
+      { forward: false, backward: false, left: false, right: false, sprint: false, moveX: 0.02, moveY: -0.02 },
+      0
+    );
+    expect(deadzone).toEqual({ vx: 0, vz: 0, speed: 0, targetYaw: null });
+  });
 });
 
 describe('lerpAngle & exponential damping', () => {

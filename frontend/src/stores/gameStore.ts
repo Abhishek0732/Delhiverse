@@ -33,6 +33,7 @@ export type DistrictId =
 
 export type PlayerMode = 'on-foot' | 'driving';
 export type TimeOfDay = 'golden' | 'dusk' | 'night';
+export type WeatherMode = 'clear' | 'haze' | 'rain';
 
 export interface ActiveMissionState {
   id: string;
@@ -64,6 +65,7 @@ interface GameState {
   mode: PlayerMode;
   activeVehicleLabel: string;
   timeOfDay: TimeOfDay;
+  weather: WeatherMode;
   currentDistrict: DistrictId;
   districtLabel: string;
   interactionPrompt: string | null;
@@ -105,6 +107,7 @@ interface GameState {
   setPointerLocked: (locked: boolean) => void;
   setMode: (mode: PlayerMode, vehicleLabel?: string) => void;
   cycleTimeOfDay: () => void;
+  cycleWeather: () => void;
   setDistrict: (id: DistrictId, label: string) => void;
   setInteractionPrompt: (prompt: string | null) => void;
   setFps: (fps: number) => void;
@@ -123,6 +126,7 @@ interface GameState {
 }
 
 const TIME_CYCLE_ORDER: TimeOfDay[] = ['golden', 'dusk', 'night'];
+const WEATHER_CYCLE_ORDER: WeatherMode[] = ['clear', 'haze', 'rain'];
 
 function resetRuntimeWorld(): void {
   worldRuntime.player = { x: 0, y: 1.5, z: 24, yaw: Math.PI };
@@ -159,6 +163,7 @@ export const useGameStore = create<GameState>((set) => ({
   mode: 'on-foot',
   activeVehicleLabel: 'Delhi Cruiser',
   timeOfDay: 'golden',
+  weather: 'clear',
   currentDistrict: 'kartavya-path',
   districtLabel: 'Kartavya Path — Central Delhi',
   interactionPrompt: null,
@@ -195,6 +200,7 @@ export const useGameStore = create<GameState>((set) => ({
       mode: 'on-foot',
       activeVehicleLabel: 'Delhi Cruiser',
       timeOfDay: 'golden',
+      weather: 'clear',
       currentDistrict: 'kartavya-path',
       districtLabel: 'Kartavya Path — Central Delhi',
       interactionPrompt: null,
@@ -394,6 +400,11 @@ export const useGameStore = create<GameState>((set) => ({
     set((state) => {
       const idx = TIME_CYCLE_ORDER.indexOf(state.timeOfDay);
       return { timeOfDay: TIME_CYCLE_ORDER[(idx + 1) % TIME_CYCLE_ORDER.length] };
+    }),
+  cycleWeather: () =>
+    set((state) => {
+      const idx = WEATHER_CYCLE_ORDER.indexOf(state.weather);
+      return { weather: WEATHER_CYCLE_ORDER[(idx + 1) % WEATHER_CYCLE_ORDER.length] };
     }),
   setDistrict: (currentDistrict, districtLabel) =>
     set((state) => {

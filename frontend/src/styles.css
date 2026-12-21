@@ -23,12 +23,6 @@ body,
   height: 100%;
 }
 
-.game-canvas-wrapper {
-  position: absolute;
-  inset: 0;
-  cursor: crosshair;
-}
-
 .hud-overlay {
   position: absolute;
   inset: 0;
@@ -36,7 +30,17 @@ body,
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 18px 22px;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+.game-canvas-wrapper {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hud-top-row,
@@ -904,4 +908,223 @@ body,
   font-size: 11px;
   color: #86efac;
   margin-top: 5px;
+}
+
+.menu-subpanel,
+.garage-panel {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.hud-rotate-banner {
+  pointer-events: auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(24, 20, 18, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #fef3c7;
+  z-index: 25;
+}
+
+/* Touch Controls Overlay */
+.touch-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 15;
+}
+
+.touch-look-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-quick-bar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.touch-pill-btn {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(24, 20, 18, 0.82);
+  border: 1px solid rgba(235, 193, 134, 0.35);
+  color: #f8f5ef;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.touch-pause-btn {
+  background: rgba(217, 119, 6, 0.88);
+  border-color: #f59e0b;
+}
+
+.touch-bottom-row {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.touch-left-pad,
+.touch-right-pad {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.touch-joystick-base {
+  position: relative;
+  border-radius: 999px;
+  background: rgba(20, 18, 16, 0.62);
+  border: 2px solid rgba(235, 193, 134, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.touch-joystick-base.active {
+  border-color: #fbbf24;
+}
+
+.touch-joystick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.85);
+  border: 2px solid #fef3c7;
+  pointer-events: none;
+}
+
+.touch-btn {
+  min-width: 56px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(24, 20, 18, 0.78);
+  border: 1.5px solid rgba(235, 193, 134, 0.42);
+  color: #f8f5ef;
+  font-size: 13px;
+  font-weight: 700;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.touch-btn.pressed,
+.touch-btn:active {
+  transform: scale(0.94);
+  background: rgba(217, 119, 6, 0.85);
+  border-color: #fef3c7;
+}
+
+.touch-primary {
+  background: rgba(217, 119, 6, 0.72);
+}
+
+.touch-interact-btn {
+  background: rgba(21, 128, 61, 0.88);
+  border-color: #86efac;
+}
+
+.touch-steer-btn {
+  min-width: 64px;
+  min-height: 64px;
+  font-size: 20px;
+}
+
+.touch-drive-pad {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.touch-drive-utility,
+.touch-pedals-row {
+  display: flex;
+  gap: 8px;
+}
+
+.touch-small-btn {
+  min-width: 48px;
+  min-height: 42px;
+  font-size: 11px;
+  padding: 4px 8px;
+}
+
+.touch-exit-btn {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.touch-gas-btn {
+  min-width: 66px;
+  min-height: 68px;
+  background: rgba(21, 128, 61, 0.78);
+  border-color: #86efac;
+}
+
+.touch-brake-btn {
+  min-width: 58px;
+  min-height: 58px;
+  background: rgba(185, 28, 28, 0.72);
+  border-color: #fca5a5;
+}
+
+@media (max-width: 900px) {
+  .hud-minimap-frame {
+    display: none;
+  }
+
+  .hud-stats {
+    display: none;
+  }
+
+  .hud-compass {
+    padding: 4px 10px;
+  }
+
+  .hud-left-stack {
+    max-width: 240px;
+  }
+
+  .hud-district {
+    font-size: 13px;
+  }
+
+  .hud-mission-desc {
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 500px) {
+  .hud-mission-desc {
+    display: none;
+  }
 }

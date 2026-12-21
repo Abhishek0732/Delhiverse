@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import { CAR_RADIO_TRACKS } from '../../game/audio/musicTracks';
 import { MISSION_TYPE_LABELS, selectNextMission } from '../../game/missions/missionDefs';
+import {
+  detectDeviceCapabilities,
+  shouldShowTouchControls
+} from '../../game/platform/deviceCapabilities';
 import { computeCompassHeading } from '../../game/systems/movementMath';
 import { worldRuntime } from '../../game/systems/worldRuntime';
-import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
+import { useGameStore, type TimeOfDay, type WeatherMode } from '../../stores/gameStore';
+import { TouchControls } from '../Controls/TouchControls';
 import { Minimap } from '../Map/Minimap';
 import { MainMenu, PauseMenu } from '../Menus/GameMenus';
 
@@ -23,14 +28,24 @@ const TIME_LABELS: Record<TimeOfDay, string> = {
   night: 'Night Lights'
 };
 
+const WEATHER_LABELS: Record<WeatherMode, string> = {
+  clear: 'Clear',
+  haze: 'Haze',
+  rain: 'Rain'
+};
+
 export function HUD() {
   const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
   const isPointerLocked = useGameStore((s) => s.isPointerLocked);
   const showDebug = useGameStore((s) => s.showDebug);
+  const touchControlsMode = useGameStore((s) => s.settings.touchControlsMode);
+  const touchControlOpacity = useGameStore((s) => s.settings.touchControlOpacity);
+  const touchJoystickSize = useGameStore((s) => s.settings.touchJoystickSize);
   const mode = useGameStore((s) => s.mode);
   const activeVehicleLabel = useGameStore((s) => s.activeVehicleLabel);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const weather = useGameStore((s) => s.weather);
   const currentDistrict = useGameStore((s) => s.currentDistrict);
   const districtLabel = useGameStore((s) => s.districtLabel);
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
@@ -60,6 +75,26 @@ export function HUD() {
 
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
   const [compass, setCompass] = useState(() => computeCompassHeading(worldRuntime.camera.yaw));
+  const [deviceCaps, setDeviceCaps] = useState(() => detectDeviceCapabilities());
+  const [portraitDismissed, setPortraitDismissed] = useState(false);
+
+  useEffect(() => {
+    const updateCaps = () => setDeviceCaps(detectDeviceCapabilities());
+    window.addEventListener('resize', updateCaps);
+    window.addEventListener('orientationchange', updateCaps);
+    return () => {
+      window.removeEventListener('resize', updateCaps);
+      window.removeEventListener('orientationchange', updateCaps);
+    };
+  }, []);
+
+  const showTouch = shouldShowTouchControls(touchControlsMode, deviceCaps);
+  const showPortraitPrompt =
+    screen === 'playing' &&
+    !isPaused &&
+    deviceCaps.isMobileOrTabletSize &&
+    deviceCaps.orientation === 'portrait' &&
+    !portraitDismissed;
   const [debugInfo, setDebugInfo] = useState<DebugTelemetry>({
     x: 0,
     y: 1.5,
@@ -136,7 +171,8 @@ export function HUD() {
         <div className="hud-left-stack">
           <div className="hud-card">
             <div className="hud-eyebrow">
-              DELHIVERSE • {TIME_LABELS[timeOfDay].toUpperCase()} [T]
+              DELHIVERSE • {TIME_LABELS[timeOfDay].toUpperCase()} [T] •{' '}
+              {WEATHER_LABELS[weather].toUpperCase()} [V]
             </div>
             <div className="hud-district">{districtLabel}</div>
           </div>
@@ -235,110 +271,133 @@ export function HUD() {
       {/* Center banners & prompts */}
       <div className="hud-center-stack">
         {missionBanner && <div className="hud-mission-toast">{missionBanner}</div>}
-        {interactionPrompt && !isPaused && (
+        {interactionPrompt && !isPaused && !showTouch && (
           <div className="hud-interact-pill">{interactionPrompt}</div>
         )}
-        {!isPointerLocked && !isPaused && (
+        {!isPointerLocked && !isPaused && !showTouch && (
           <div className="hud-center-hint">
             Click view to lock mouse camera (or drag mouse) • Esc to pause
           </div>
         )}
       </div>
 
+      {showPortraitPrompt && (
+        <div className="hud-rotate-banner" role="status">
+          <span>Landscape mode is recommended for driving and camera controls.</span>
+          <button
+            type="button"
+            className="menu-link-btn"
+            onClick={() => setPortraitDismissed(true)}
+          >
+            Continue
+          </button>
+        </div>
+      )}
+
       {/* Bottom Row: Minimap (left), Controls (center), Speedometer / Mission CTA (right) */}
       <div className="hud-bottom-row">
         <Minimap />
 
-        <div className="hud-card hud-controls">
-          {mode === 'driving' ? (
-            <>
-              <span>
-                <strong>W/S</strong> Drive &amp; Reverse
-              </span>
-              <span>
-                <strong>A/D</strong> Steer
-              </span>
-              <span>
-                <strong>Space</strong> Handbrake
-              </span>
-              <span>
-                <strong>H</strong> Horn
-              </span>
-              <span>
-                <strong>E</strong> Exit Vehicle
-              </span>
-              <span>
-                <strong>C</strong> {cameraMode === 'first-person' ? '3rd Cam' : '1st Cam'}
-              </span>
-              <span>
-                <strong>R</strong> Reset
-              </span>
-              <span>
-                <strong>G</strong> Garage
-              </span>
-              <span>
-                <strong>N</strong> Next Song
-              </span>
-              <span>
-                <strong>T</strong> Time
-              </span>
-            </>
-          ) : (
-            <>
-              <span>
-                <strong>WASD</strong> Move
-              </span>
-              <span>
-                <strong>Shift</strong> Sprint
-              </span>
-              <span>
-                <strong>Space</strong> Jump
-              </span>
-              <span>
-                <strong>E</strong> Enter Any Vehicle
-              </span>
-              <span>
-                <strong>G</strong> Garage
-              </span>
-              <span>
-                <strong>T</strong> Time
-              </span>
-              <span>
-                <strong>M</strong> Mission
-              </span>
-              <span>
-                <strong>U</strong> Music
-              </span>
-            </>
-          )}
-        </div>
+        {!showTouch && (
+          <div className="hud-card hud-controls">
+            {mode === 'driving' ? (
+              <>
+                <span>
+                  <strong>W/S</strong> Drive &amp; Reverse
+                </span>
+                <span>
+                  <strong>A/D</strong> Steer
+                </span>
+                <span>
+                  <strong>Space</strong> Handbrake
+                </span>
+                <span>
+                  <strong>H</strong> Horn
+                </span>
+                <span>
+                  <strong>E</strong> Exit Vehicle
+                </span>
+                <span>
+                  <strong>C</strong> {cameraMode === 'first-person' ? '3rd Cam' : '1st Cam'}
+                </span>
+                <span>
+                  <strong>R</strong> Reset
+                </span>
+                <span>
+                  <strong>G</strong> Garage
+                </span>
+                <span>
+                  <strong>N</strong> Next Song
+                </span>
+                <span>
+                  <strong>T</strong> Time
+                </span>
+                <span>
+                  <strong>V</strong> Weather
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  <strong>WASD</strong> Move
+                </span>
+                <span>
+                  <strong>Shift</strong> Sprint
+                </span>
+                <span>
+                  <strong>Space</strong> Jump
+                </span>
+                <span>
+                  <strong>E</strong> Enter Any Vehicle
+                </span>
+                <span>
+                  <strong>G</strong> Garage
+                </span>
+                <span>
+                  <strong>T</strong> Time
+                </span>
+                <span>
+                  <strong>V</strong> Weather
+                </span>
+                <span>
+                  <strong>M</strong> Mission
+                </span>
+                <span>
+                  <strong>U</strong> Music
+                </span>
+              </>
+            )}
+          </div>
+        )}
 
         <div className="hud-right-stack">
           {mode === 'driving' ? (
             <div className="hud-driving-cluster">
-              <div
-                className="hud-card hud-radio-card"
-                onClick={() => audioManager.unlock()}
-              >
-                <div className="hud-eyebrow">CAR FM • {currentTrack.station}</div>
-                <div className="hud-radio-title">
-                  {isMuted
-                    ? 'Radio Muted'
-                    : isAudioBlocked
-                      ? 'Click here to play song'
-                      : `♪ ${currentTrack.title}`}
-                </div>
-                <button
-                  type="button"
-                  className="hud-radio-next"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    nextRadioTrack();
-                  }}
+              {!showTouch && (
+                <div
+                  className="hud-card hud-radio-card"
+                  onClick={() => audioManager.unlock()}
                 >
-                  Next Track [N]
-                </button>
-              </div>
+                  <div className="hud-eyebrow">CAR FM • {currentTrack.station}</div>
+                  <div className="hud-radio-title">
+                    {isMuted
+                      ? 'Radio Muted'
+                      : isAudioBlocked
+                        ? 'Click here to play song'
+                        : `♪ ${currentTrack.title}`}
+                  </div>
+                  <button
+                    type="button"
+                    className="hud-radio-next"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      nextRadioTrack();
+                    }}
+                  >
+                    Next Track [N]
+                  </button>
+                </div>
+              )}
               <div className="hud-card hud-speedometer">
                 <div className="hud-eyebrow hud-speed-vehicle">
                   {activeVehicleLabel.toUpperCase()}
@@ -355,7 +414,8 @@ export function HUD() {
               </div>
             </div>
           ) : (
-            !activeMission && (
+            !activeMission &&
+            !showTouch && (
               <button
                 type="button"
                 className="hud-button hud-action-btn"
@@ -370,6 +430,10 @@ export function HUD() {
           )}
         </div>
       </div>
+
+      {showTouch && !isPaused && (
+        <TouchControls opacity={touchControlOpacity} joystickScale={touchJoystickSize} />
+      )}
 
       {/* Pause Modal */}
       {isPaused && <PauseMenu />}

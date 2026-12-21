@@ -4,7 +4,12 @@ import {
   CENTRAL_DELHI_MISSIONS,
   MISSION_TYPE_LABELS
 } from '../../game/missions/missionDefs';
-import type { GraphicsQuality, TrafficDensity } from '../../game/systems/settingsStorage';
+import type {
+  GraphicsQuality,
+  TouchControlsMode,
+  TrafficDensity,
+  WeatherQuality
+} from '../../game/systems/settingsStorage';
 import { useGameStore } from '../../stores/gameStore';
 import { GaragePanel } from './GarageModal';
 
@@ -53,6 +58,21 @@ function SettingsPanel({ onBack }: { onBack: () => void }) {
             step={0.05}
             value={settings.musicVolume}
             onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Effects &amp; Engine Volume</span>
+            <strong>{Math.round(settings.sfxVolume * 100)}%</strong>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.sfxVolume}
+            onChange={(e) => updateSettings({ sfxVolume: Number(e.target.value) })}
           />
         </label>
 
@@ -138,6 +158,83 @@ function SettingsPanel({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         </div>
+
+        <div className="setting-row">
+          <div className="setting-label">
+            <span>Weather Effects (Fog &amp; Rain)</span>
+            <strong>{settings.weatherEffects.toUpperCase()}</strong>
+          </div>
+          <div className="setting-segmented">
+            {(['off', 'reduced', 'full'] as WeatherQuality[]).map((wq) => (
+              <button
+                key={wq}
+                type="button"
+                className={`setting-seg-btn ${settings.weatherEffects === wq ? 'active' : ''}`}
+                onClick={() => updateSettings({ weatherEffects: wq })}
+              >
+                {wq[0].toUpperCase() + wq.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <div className="setting-label">
+            <span>Touch Controls (Mobile / Tablet)</span>
+            <strong>{settings.touchControlsMode.toUpperCase()}</strong>
+          </div>
+          <div className="setting-segmented">
+            {(['auto', 'always', 'off'] as TouchControlsMode[]).map((tm) => (
+              <button
+                key={tm}
+                type="button"
+                className={`setting-seg-btn ${settings.touchControlsMode === tm ? 'active' : ''}`}
+                onClick={() => updateSettings({ touchControlsMode: tm })}
+              >
+                {tm[0].toUpperCase() + tm.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Touch Opacity</span>
+            <strong>{Math.round(settings.touchControlOpacity * 100)}%</strong>
+          </div>
+          <input
+            type="range"
+            min={0.35}
+            max={1}
+            step={0.05}
+            value={settings.touchControlOpacity}
+            onChange={(e) => updateSettings({ touchControlOpacity: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="setting-row">
+          <div className="setting-label">
+            <span>Touch Joystick Size</span>
+            <strong>{settings.touchJoystickSize.toFixed(2)}x</strong>
+          </div>
+          <input
+            type="range"
+            min={0.8}
+            max={1.35}
+            step={0.05}
+            value={settings.touchJoystickSize}
+            onChange={(e) => updateSettings({ touchJoystickSize: Number(e.target.value) })}
+          />
+        </label>
+        <div className="controls-group">
+          <h3>Touch Controls (Mobile &amp; Tablet)</h3>
+          <div className="controls-grid">
+            <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
+            <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
+            <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
+            <span><strong>Enter / Exit</strong></span><span>Board or leave nearest vehicle</span>
+          </div>
+        </div>
       </div>
 
       <div className="menu-footer-actions">
@@ -197,10 +294,20 @@ function ControlsPanel({ onBack }: { onBack: () => void }) {
             <span><strong>Mouse Wheel</strong></span><span>Zoom camera</span>
             <span><strong>G</strong></span><span>Open Vehicle Garage</span>
             <span><strong>T</strong></span><span>Cycle Golden Hour / Dusk / Night</span>
+            <span><strong>V</strong></span><span>Cycle Clear / Haze / Rain weather</span>
             <span><strong>M</strong></span><span>Start next mission</span>
             <span><strong>U</strong></span><span>Mute / unmute audio</span>
             <span><strong>F3</strong></span><span>Toggle debug telemetry</span>
             <span><strong>Esc</strong></span><span>Pause / release mouse</span>
+          </div>
+        </div>
+        <div className="controls-group">
+          <h3>Touch Controls (Mobile &amp; Tablet)</h3>
+          <div className="controls-grid">
+            <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
+            <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
+            <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
+            <span><strong>Enter / Exit</strong></span><span>Board or leave nearest vehicle</span>
           </div>
         </div>
       </div>
@@ -246,6 +353,15 @@ function AboutPanel({ onBack }: { onBack: () => void }) {
         <div>
           <strong>Audio Attribution:</strong> <em>Naraina</em>, <em>Jalandhar</em>, and{' '}
           <em>Dhaka</em> by Kevin MacLeod (incompetech.com), CC-BY 4.0.
+        </div>
+        <div className="controls-group">
+          <h3>Touch Controls (Mobile &amp; Tablet)</h3>
+          <div className="controls-grid">
+            <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
+            <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
+            <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
+            <span><strong>Enter / Exit</strong></span><span>Board or leave nearest vehicle</span>
+          </div>
         </div>
       </div>
 

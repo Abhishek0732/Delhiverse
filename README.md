@@ -39,12 +39,22 @@ docker compose down
 | `G` | Open Vehicle Garage |
 | `R` | Reset vehicle upright if stuck |
 | `T` | Cycle Golden Hour / Dusk / Night |
+| `V` | Cycle Clear / Haze / Rain weather |
 | `M` | Start next Central Delhi mission |
 | `N` | Switch Car FM song (when driving) |
 | `U` | Mute / unmute music & audio |
 | `Mouse / Wheel` | Orbit camera & zoom |
 | `F3` | Toggle debug telemetry overlay (FPS, coordinates, vehicle) |
 | `Esc` | Release mouse / toggle pause |
+
+### Mobile & Tablet Touch Controls
+
+DelhiVerse adapts automatically on touch-capable screens (configurable in **Settings -> Touch Controls**: `Auto`, `Always`, or `Off`, with opacity and joystick scale sliders):
+
+- **Left Thumb:** Virtual analog joystick on foot; **Left / Right** steering buttons when driving.
+- **Right Thumb:** **Sprint / Jump / Enter** on foot; **Gas / Brake / Handbrake / Horn / Exit / Reset / Cam / FM** when driving.
+- **Drag / Pinch Anywhere:** Drag to orbit the camera; two-finger pinch to zoom.
+- **Top Quick Bar:** One-tap buttons for Time, Weather, Garage, Missions, and Pause.
 
 ## Audio Attribution
 

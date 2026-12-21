@@ -36,6 +36,12 @@ export function GameEngine() {
           st.cycleTimeOfDay();
         }
       },
+      onCycleWeather: () => {
+        const st = useGameStore.getState();
+        if (st.screen === 'playing' && !st.isPaused) {
+          st.cycleWeather();
+        }
+      },
       onStartMission: () => {
         const state = useGameStore.getState();
         if (state.screen === 'playing' && !state.activeMission && !state.isPaused) {
@@ -83,7 +89,13 @@ export function GameEngine() {
           state.setHonking(false);
         }
       },
-      onUserGesture: () => audioManager.unlock()
+      onUserGesture: () => audioManager.unlock(),
+      onBackgroundHide: () => {
+        const state = useGameStore.getState();
+        if (state.screen === 'playing' && !state.isPaused) {
+          state.setPaused(true);
+        }
+      }
     });
 
     const detach = gameInput.attach(gl.domElement);

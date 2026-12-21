@@ -66,4 +66,46 @@ describe('InputManager', () => {
     expect(f3Prevent).toHaveBeenCalledTimes(1);
     expect(onToggleDebug).toHaveBeenCalledTimes(1);
   });
+
+  it('supports virtual touch axes, directional overrides, actions, horn, look deltas, and clears them on pause', () => {
+    const input = new InputManager();
+    const onHornStart = vi.fn();
+    const onHornStop = vi.fn();
+    input.setHotkeys({ onHornStart, onHornStop });
+
+    input.setTouchAxes(0.5, 0.75);
+    let snap = input.getSnapshot();
+    expect(snap.moveX).toBeCloseTo(0.5, 5);
+    expect(snap.moveY).toBeCloseTo(0.75, 5);
+    expect(snap.forward).toBe(true);
+    expect(snap.right).toBe(true);
+    expect(snap.backward).toBe(false);
+    expect(snap.left).toBe(false);
+
+    input.setTouchDirectional('backward', true);
+    input.triggerAction('interact');
+    input.triggerAction('reset');
+    snap = input.getSnapshot();
+    expect(snap.backward).toBe(true);
+    expect(snap.interact).toBe(true);
+    expect(snap.reset).toBe(true);
+
+    input.setTouchHorn(true);
+    expect(onHornStart).toHaveBeenCalledTimes(1);
+    input.setTouchHorn(false);
+    expect(onHornStop).toHaveBeenCalledTimes(1);
+
+    input.addTouchLookDelta(12, -8);
+    input.addTouchZoom(2.5);
+    expect(input.consumeLookDelta()).toEqual({ dx: 12, dy: -8, zoom: 2.5 });
+
+    input.setTouchHorn(true);
+    input.setPaused(true);
+    snap = input.getSnapshot();
+    expect(snap.moveX).toBe(0);
+    expect(snap.moveY).toBe(0);
+    expect(snap.forward).toBe(false);
+    expect(snap.backward).toBe(false);
+    expect(onHornStop).toHaveBeenCalledTimes(2);
+  });
 });

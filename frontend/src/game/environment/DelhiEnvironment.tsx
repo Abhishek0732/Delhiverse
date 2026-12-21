@@ -1,96 +1,160 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, Sky } from '@react-three/drei';
-import { useGameStore, type TimeOfDay } from '../../stores/gameStore';
+import * as THREE from 'three';
+import { useGameStore } from '../../stores/gameStore';
+import { expDampAlpha } from '../systems/movementMath';
+import { worldRuntime } from '../systems/worldRuntime';
+import { computeTargetAtmosphere, getRainParticleCount } from './atmosphereMath';
 
-interface LightingPreset {
-  bg: string;
-  fog: string;
-  fogDensity: number;
-  sunPos: [number, number, number];
-  sunColor: string;
-  sunIntensity: number;
-  hemiSky: string;
-  hemiGround: string;
-  hemiIntensity: number;
-  turbidity: number;
-  rayleigh: number;
-  envIntensity: number;
+function RainParticles({ count }: { count: number }) {
+  const pointsRef = useRef<THREE.Points>(null);
+  const screen = useGameStore((s) => s.screen);
+  const isPaused = useGameStore((s) => s.isPaused);
+
+  const positions = useMemo(() => {
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = (Math.random() - 0.5) * 76;
+      arr[i * 3 + 1] = Math.random() * 34;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 76;
+    }
+    return arr;
+  }, [count]);
+
+  const geometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return geo;
+  }, [positions]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
+  useFrame((_, rawDelta) => {
+    if (!pointsRef.current || (screen === 'playing' && isPaused)) return;
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05);
+    const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = attr.array as Float32Array;
+    const cx = worldRuntime.player.x;
+    const cz = worldRuntime.player.z;
+
+    for (let i = 0; i < count; i++) {
+      const idx = i * 3;
+      arr[idx + 1] -= 28 * dt;
+      arr[idx] -= 1.8 * dt;
+      if (arr[idx + 1] < 0) {
+        arr[idx] = cx + (Math.random() - 0.5) * 76;
+        arr[idx + 1] = 28 + Math.random() * 8;
+        arr[idx + 2] = cz + (Math.random() - 0.5) * 76;
+      }
+    }
+    attr.needsUpdate = true;
+  });
+
+  return (
+    <points ref={pointsRef} geometry={geometry} frustumCulled={false}>
+      <pointsMaterial
+        color="#cbd5e1"
+        size={0.18}
+        transparent
+        opacity={0.58}
+        depthWrite={false}
+      />
+    </points>
+  );
 }
-
-const PRESETS: Record<TimeOfDay, LightingPreset> = {
-  golden: {
-    bg: '#dcc5a7',
-    fog: '#d8be9e',
-    fogDensity: 0.0017,
-    sunPos: [105, 42, -85],
-    sunColor: '#ffe1bd',
-    sunIntensity: 2.6,
-    hemiSky: '#fff0d6',
-    hemiGround: '#6f5a44',
-    hemiIntensity: 0.68,
-    turbidity: 8.5,
-    rayleigh: 1.9,
-    envIntensity: 0.72
-  },
-  dusk: {
-    bg: '#b57865',
-    fog: '#8b5e58',
-    fogDensity: 0.0022,
-    sunPos: [-100, 14, -60],
-    sunColor: '#ffa26e',
-    sunIntensity: 1.65,
-    hemiSky: '#cf877d',
-    hemiGround: '#43383e',
-    hemiIntensity: 0.55,
-    turbidity: 11.5,
-    rayleigh: 3.1,
-    envIntensity: 0.52
-  },
-  night: {
-    bg: '#101626',
-    fog: '#141c2f',
-    fogDensity: 0.0026,
-    sunPos: [-40, -10, 60],
-    sunColor: '#7797d1',
-    sunIntensity: 0.42,
-    hemiSky: '#2c3f68',
-    hemiGround: '#171920',
-    hemiIntensity: 0.45,
-    turbidity: 2,
-    rayleigh: 0.5,
-    envIntensity: 0.35
-  }
-};
 
 export function DelhiEnvironment() {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const weather = useGameStore((s) => s.weather);
   const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
-  const p = PRESETS[timeOfDay];
+  const weatherEffects = useGameStore((s) => s.settings.weatherEffects);
+
+  const { scene } = useThree();
+  const target = useMemo(
+    () => computeTargetAtmosphere(timeOfDay, weather, weatherEffects),
+    [timeOfDay, weather, weatherEffects]
+  );
+
+  const bgColorRef = useRef<THREE.Color>(new THREE.Color(target.bg));
+  const fogRef = useRef<THREE.FogExp2>(null);
+  const hemiRef = useRef<THREE.HemisphereLight>(null);
+  const sunRef = useRef<THREE.DirectionalLight>(null);
+
+  const targetBg = useMemo(() => new THREE.Color(target.bg), [target.bg]);
+  const targetFog = useMemo(() => new THREE.Color(target.fog), [target.fog]);
+  const targetSunColor = useMemo(() => new THREE.Color(target.sunColor), [target.sunColor]);
+  const targetHemiSky = useMemo(() => new THREE.Color(target.hemiSky), [target.hemiSky]);
+  const targetHemiGround = useMemo(() => new THREE.Color(target.hemiGround), [target.hemiGround]);
+  const targetSunPos = useMemo(() => new THREE.Vector3(...target.sunPos), [target.sunPos]);
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05);
+    const alpha = expDampAlpha(2.0, dt);
+
+    bgColorRef.current.lerp(targetBg, alpha);
+    scene.background = bgColorRef.current;
+
+    if (fogRef.current) {
+      fogRef.current.color.lerp(targetFog, alpha);
+      fogRef.current.density = THREE.MathUtils.lerp(
+        fogRef.current.density,
+        target.fogDensity,
+        alpha
+      );
+    }
+
+    if (hemiRef.current) {
+      hemiRef.current.color.lerp(targetHemiSky, alpha);
+      hemiRef.current.groundColor.lerp(targetHemiGround, alpha);
+      hemiRef.current.intensity = THREE.MathUtils.lerp(
+        hemiRef.current.intensity,
+        target.hemiIntensity,
+        alpha
+      );
+    }
+
+    if (sunRef.current) {
+      sunRef.current.color.lerp(targetSunColor, alpha);
+      sunRef.current.intensity = THREE.MathUtils.lerp(
+        sunRef.current.intensity,
+        target.sunIntensity,
+        alpha
+      );
+      sunRef.current.position.lerp(targetSunPos, alpha);
+    }
+  });
+
   const shadowSize = graphicsQuality === 'high' ? 2048 : graphicsQuality === 'medium' ? 1024 : 512;
   const envResolution = graphicsQuality === 'high' ? 128 : 64;
+  const rainCount = getRainParticleCount(weather, weatherEffects, graphicsQuality);
 
   return (
     <>
-      <color attach="background" args={[p.bg]} />
-      <fogExp2 attach="fog" args={[p.fog, p.fogDensity]} />
+      <fogExp2 ref={fogRef} attach="fog" args={[target.fog, target.fogDensity]} />
 
-      {timeOfDay !== 'night' && (
+      {timeOfDay !== 'night' && weather !== 'rain' && (
         <Sky
           distance={450000}
-          sunPosition={p.sunPos}
-          turbidity={p.turbidity}
-          rayleigh={p.rayleigh}
+          sunPosition={target.sunPos}
+          turbidity={target.turbidity}
+          rayleigh={target.rayleigh}
           mieCoefficient={0.011}
           mieDirectionalG={0.82}
         />
       )}
 
-      {/* Procedural IBL environment reflections for glass towers, water, and cars */}
+      {/* Procedural IBL environment reflections for glass towers, wet roads, water, and cars */}
       {graphicsQuality !== 'low' && (
-        <Environment resolution={envResolution} environmentIntensity={p.envIntensity}>
+        <Environment resolution={envResolution} environmentIntensity={target.envIntensity}>
           <Lightformer
             form="rect"
             intensity={timeOfDay === 'night' ? 0.6 : 2.2}
-            color={p.sunColor}
+            color={target.sunColor}
             scale={[40, 12, 1]}
             position={[0, 18, -30]}
             target={[0, 0, 0]}
@@ -98,7 +162,7 @@ export function DelhiEnvironment() {
           <Lightformer
             form="ring"
             intensity={timeOfDay === 'night' ? 0.4 : 1.1}
-            color={p.hemiSky}
+            color={target.hemiSky}
             scale={24}
             position={[0, 26, 0]}
             rotation={[Math.PI / 2, 0, 0]}
@@ -106,7 +170,7 @@ export function DelhiEnvironment() {
           <Lightformer
             form="rect"
             intensity={0.5}
-            color={p.hemiGround}
+            color={target.hemiGround}
             scale={[50, 50, 1]}
             position={[0, -12, 0]}
             rotation={[-Math.PI / 2, 0, 0]}
@@ -114,12 +178,16 @@ export function DelhiEnvironment() {
         </Environment>
       )}
 
-      <hemisphereLight args={[p.hemiSky, p.hemiGround, p.hemiIntensity]} />
+      <hemisphereLight
+        ref={hemiRef}
+        args={[target.hemiSky, target.hemiGround, target.hemiIntensity]}
+      />
 
       <directionalLight
-        position={p.sunPos}
-        intensity={p.sunIntensity}
-        color={p.sunColor}
+        ref={sunRef}
+        position={target.sunPos}
+        intensity={target.sunIntensity}
+        color={target.sunColor}
         castShadow={graphicsQuality !== 'low'}
         shadow-mapSize-width={shadowSize}
         shadow-mapSize-height={shadowSize}
@@ -134,9 +202,11 @@ export function DelhiEnvironment() {
 
       <directionalLight
         position={[-70, 30, 90]}
-        intensity={timeOfDay === 'night' ? 0.25 : 0.38}
+        intensity={timeOfDay === 'night' ? 0.28 : 0.38}
         color="#9ec2ea"
       />
+
+      {rainCount > 0 && <RainParticles count={rainCount} />}
     </>
   );
 }

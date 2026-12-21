@@ -1,3 +1,5 @@
+import type { WeatherMode } from '../../stores/gameStore';
+import type { WeatherQuality } from '../systems/settingsStorage';
 import type { VehicleKind } from '../vehicles/vehicleCatalog';
 import { AMBIENT_CITY_TRACK, CAR_RADIO_TRACKS, midiToFreq } from './musicTracks';
 
@@ -33,13 +35,14 @@ const ENGINE_PROFILES: Record<VehicleKind, EngineProfile> = {
 };
 
 /**
- * Manages real MP3 music playback through a single gesture-blessed HTMLAudioElement
- * so switching between on-foot ambience and Car FM songs works reliably in all browsers,
- * alongside multi-tone vehicle horns.
+ * Manages bundled CC-BY 4.0 MP3 music playback, Web Audio SFX bus (horns, engines,
+ * chimes), weather rain ambience, and controlled city/traffic ambience.
  */
 class DelhiAudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
 
   private musicEl: HTMLAudioElement | null = null;
   private currentUrl = '';
@@ -47,10 +50,13 @@ class DelhiAudioManager {
   private mp3Failed = false;
 
   private isMuted = false;
-  private isPaused = false;
+  private isPaused = true;
   private masterVolume = 0.75;
   private musicVolume = 0.85;
+  private sfxVolume = 0.8;
   private musicMode: MusicMode = 'ambient';
+  private weather: WeatherMode = 'clear';
+  private weatherEffects: WeatherQuality = 'full';
   private trackIndex = 0;
 
   private activeHornOscs: OscillatorNode[] = [];
@@ -59,6 +65,11 @@ class DelhiAudioManager {
   private engineOsc: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+
+  private citySource: AudioBufferSourceNode | null = null;
+  private cityFilter: BiquadFilterNode | null = null;
+  private cityGain: GainNode | null = null;
+  private distantHornTimer: number | null = null;
 
   private fallbackTimer: number | null = null;
   private fallbackStep = 0;
@@ -80,6 +91,12 @@ class DelhiAudioManager {
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.isMuted ? 0 : this.masterVolume;
         this.masterGain.connect(this.ctx.destination);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = this.sfxVolume;
+        this.sfxGain.connect(this.masterGain);
+
+        this.noiseBuffer = this.createNoiseBuffer(this.ctx);
       }
     }
 
@@ -127,6 +144,17 @@ class DelhiAudioManager {
     this.syncPlayback();
   }
 
+  setSfxVolume(volume: number): void {
+    this.sfxVolume = Math.min(1, Math.max(0, volume));
+    this.syncPlayback();
+  }
+
+  setWeather(weather: WeatherMode, weatherEffects: WeatherQuality): void {
+    this.weather = weather;
+    this.weatherEffects = weatherEffects;
+    this.syncAmbience();
+  }
+
   setPaused(paused: boolean): void {
     this.isPaused = paused;
     if (paused) {
@@ -160,7 +188,7 @@ class DelhiAudioManager {
 
   startHorn(kind: VehicleKind): void {
     this.unlock();
-    if (!this.ctx || !this.masterGain || this.isMuted || this.isPaused) return;
+    if (!this.ctx || !this.sfxGain || this.isMuted || this.isPaused) return;
     if (this.activeHornOscs.length > 0) return;
 
     const profile = HORN_PROFILES[kind];
@@ -175,7 +203,7 @@ class DelhiAudioManager {
     gain.gain.linearRampToValueAtTime(profile.volume, now + 0.025);
 
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxGain);
 
     this.activeHornGain = gain;
     this.activeHornOscs = profile.freqs.map((freq) => {
@@ -212,7 +240,7 @@ class DelhiAudioManager {
   updateEngine(kind: VehicleKind, speedRatio: number, throttling: boolean): void {
     if (
       !this.ctx ||
-      !this.masterGain ||
+      !this.sfxGain ||
       this.ctx.state !== 'running' ||
       this.isMuted ||
       this.isPaused ||
@@ -239,7 +267,7 @@ class DelhiAudioManager {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxGain);
       osc.start(now);
 
       this.engineOsc = osc;
@@ -249,7 +277,8 @@ class DelhiAudioManager {
 
     const clamped = Math.min(1, Math.max(0, speedRatio));
     const throttleBoost = throttling ? 0.14 : 0;
-    const targetHz = profile.idleHz + (profile.maxHz - profile.idleHz) * Math.min(1, clamped + throttleBoost);
+    const targetHz =
+      profile.idleHz + (profile.maxHz - profile.idleHz) * Math.min(1, clamped + throttleBoost);
     const targetGain = profile.volume * (0.48 + clamped * 0.55 + (throttling ? 0.25 : 0));
     const targetCutoff = profile.cutoffHz * (0.85 + clamped * 0.7 + (throttling ? 0.25 : 0));
 
@@ -280,18 +309,113 @@ class DelhiAudioManager {
   }
 
   playMissionCompleteChime(): void {
-    if (!this.ctx || !this.masterGain || this.isMuted) return;
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
     const now = this.ctx.currentTime;
     [60, 64, 67, 72].forEach((midi, idx) => {
-      this.playTone(midiToFreq(midi), now + idx * 0.08, 0.35, 'triangle', 0.2);
+      this.playTone(midiToFreq(midi), now + idx * 0.08, 0.35, 'triangle', 0.2, this.sfxGain!);
     });
   }
 
   private playIgnitionChime(): void {
-    if (!this.ctx || !this.masterGain || this.isMuted) return;
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
     const now = this.ctx.currentTime;
-    this.playTone(196, now, 0.12, 'sawtooth', 0.1);
-    this.playTone(293.66, now + 0.08, 0.16, 'triangle', 0.12);
+    this.playTone(196, now, 0.12, 'sawtooth', 0.1, this.sfxGain);
+    this.playTone(293.66, now + 0.08, 0.16, 'triangle', 0.12, this.sfxGain);
+  }
+
+  private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const length = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.04 * white) / 1.04;
+      data[i] = lastOut * 2.5;
+    }
+    return buffer;
+  }
+
+  private syncAmbience(): void {
+    const active =
+      this.ctx &&
+      this.sfxGain &&
+      this.noiseBuffer &&
+      !this.isMuted &&
+      !this.isPaused &&
+      this.sfxVolume > 0 &&
+      this.masterVolume > 0;
+
+    if (!active) {
+      this.stopAmbience();
+      return;
+    }
+
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const isRaining = this.weather === 'rain' && this.weatherEffects !== 'off';
+
+    if (!this.citySource) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer!;
+      src.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = isRaining ? 1600 : 280;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain!);
+      src.start(now);
+
+      this.citySource = src;
+      this.cityFilter = filter;
+      this.cityGain = gain;
+    }
+
+    const targetCutoff = isRaining ? (this.weatherEffects === 'reduced' ? 1100 : 1850) : 280;
+    const targetGain = isRaining ? (this.weatherEffects === 'reduced' ? 0.08 : 0.14) : 0.045;
+    this.cityFilter?.frequency.setTargetAtTime(targetCutoff, now, 0.35);
+    this.cityGain?.gain.setTargetAtTime(targetGain, now, 0.35);
+
+    if (this.distantHornTimer === null && typeof window !== 'undefined') {
+      const scheduleChirp = () => {
+        this.distantHornTimer = window.setTimeout(() => {
+          this.distantHornTimer = null;
+          if (!this.isMuted && !this.isPaused && this.ctx && this.sfxGain) {
+            const t = this.ctx.currentTime;
+            this.playTone(480, t, 0.09, 'triangle', 0.028, this.sfxGain);
+            this.playTone(600, t + 0.02, 0.08, 'triangle', 0.022, this.sfxGain);
+          }
+          if (!this.isMuted && !this.isPaused) {
+            scheduleChirp();
+          }
+        }, 9000 + Math.random() * 6000);
+      };
+      scheduleChirp();
+    }
+  }
+
+  private stopAmbience(): void {
+    if (this.distantHornTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.distantHornTimer);
+      this.distantHornTimer = null;
+    }
+    if (this.citySource) {
+      try {
+        this.citySource.stop();
+        this.citySource.disconnect();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.citySource = null;
+      this.cityFilter = null;
+      this.cityGain = null;
+    }
   }
 
   private syncPlayback(forceRestart = false): void {
@@ -299,10 +423,16 @@ class DelhiAudioManager {
       const target = this.isMuted || this.isPaused ? 0 : this.masterVolume;
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.06);
     }
+    if (this.ctx && this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.06);
+    }
+
+    this.syncAmbience();
 
     if (!this.musicEl) return;
 
-    const shouldPlay = !this.isMuted && !this.isPaused && this.masterVolume > 0 && this.musicVolume > 0;
+    const shouldPlay =
+      !this.isMuted && !this.isPaused && this.masterVolume > 0 && this.musicVolume > 0;
     if (!shouldPlay) {
       this.musicEl.pause();
       return;
@@ -338,6 +468,7 @@ class DelhiAudioManager {
       if (
         this.mp3Failed &&
         this.ctx &&
+        this.masterGain &&
         this.ctx.state === 'running' &&
         !this.isMuted &&
         !this.isPaused &&
@@ -349,10 +480,24 @@ class DelhiAudioManager {
         const lead = track.leadSteps[step];
         const now = this.ctx.currentTime;
         if (bass !== null) {
-          this.playTone(midiToFreq(bass), now, 0.25, 'sawtooth', 0.14 * this.musicVolume);
+          this.playTone(
+            midiToFreq(bass),
+            now,
+            0.25,
+            'sawtooth',
+            0.14 * this.musicVolume,
+            this.masterGain
+          );
         }
         if (lead !== null) {
-          this.playTone(midiToFreq(lead), now, 0.25, 'triangle', 0.16 * this.musicVolume);
+          this.playTone(
+            midiToFreq(lead),
+            now,
+            0.25,
+            'triangle',
+            0.16 * this.musicVolume,
+            this.masterGain
+          );
         }
         this.fallbackStep = (step + 1) % 32;
       }
@@ -366,9 +511,10 @@ class DelhiAudioManager {
     startTime: number,
     duration: number,
     type: OscillatorType,
-    volume: number
+    volume: number,
+    dest: AudioNode
   ): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
@@ -377,7 +523,7 @@ class DelhiAudioManager {
     gain.gain.linearRampToValueAtTime(volume, startTime + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(dest);
     osc.start(startTime);
     osc.stop(startTime + duration + 0.03);
   }

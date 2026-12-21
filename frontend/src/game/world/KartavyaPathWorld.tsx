@@ -23,12 +23,14 @@ import {
   getTreePositions,
   INDIA_GATE_ROUNDABOUT,
   OUTER_DISTRICT_ZONES,
+  PROMENADE_KIOSKS,
   ROAD_SEGMENTS,
   ZEBRA_CROSSINGS
 } from './worldData';
 import {
   KartavyaCurbBorders,
   PromenadeBenchRow,
+  PromenadeKioskRow,
   StreetLampRow,
   TreeRow
 } from './WorldProps';
@@ -83,8 +85,15 @@ function RoadGantrySign({ position, rotationY = 0, title, subtitle }: GantrySign
  */
 export function KartavyaPathWorld() {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const weather = useGameStore((s) => s.weather);
+  const weatherEffects = useGameStore((s) => s.settings.weatherEffects);
   const screen = useGameStore((s) => s.screen);
   const lampIntensity = timeOfDay === 'night' ? 2.8 : timeOfDay === 'dusk' ? 1.9 : 0.9;
+  const kioskGlow = timeOfDay === 'night' ? 1.7 : timeOfDay === 'dusk' ? 1.0 : 0.25;
+  const wetRoads = weather === 'rain' && weatherEffects !== 'off';
+  const roadColor = wetRoads ? '#282d35' : '#383c42';
+  const roadRoughness = wetRoads ? 0.26 : 0.86;
+  const roadMetalness = wetRoads ? 0.34 : 0;
 
   const asphaltLong = useMemo(() => getAsphaltTextures(4, 34), []);
   const asphaltCross = useMemo(() => getAsphaltTextures(34, 3), []);
@@ -162,11 +171,12 @@ export function KartavyaPathWorld() {
           >
             <planeGeometry args={[road.width, road.length]} />
             <meshStandardMaterial
-              color="#383c42"
+              color={roadColor}
               map={tex?.map}
               bumpMap={tex?.bumpMap}
               bumpScale={0.03}
-              roughness={0.86}
+              roughness={roadRoughness}
+              metalness={roadMetalness}
             />
           </mesh>
         );
@@ -289,11 +299,12 @@ export function KartavyaPathWorld() {
       >
         <circleGeometry args={[INDIA_GATE_ROUNDABOUT.outerRadius, 48]} />
         <meshStandardMaterial
-          color="#3a3e44"
+          color={roadColor}
           map={asphaltRing?.map}
           bumpMap={asphaltRing?.bumpMap}
           bumpScale={0.03}
-          roughness={0.86}
+          roughness={roadRoughness}
+          metalness={roadMetalness}
         />
       </mesh>
       <mesh
@@ -332,10 +343,11 @@ export function KartavyaPathWorld() {
       {/* Central Delhi Buildings & Traffic Lights */}
       <CentralDelhiBuildings />
 
-      {/* Shared-Geometry Street Furniture & Trees */}
+      {/* Shared-Geometry Street Furniture, Kiosks & Trees */}
       <TreeRow positions={treePositions} />
       <StreetLampRow positions={lampPositions} lampIntensity={lampIntensity} />
       <PromenadeBenchRow benches={benchPositions} />
+      <PromenadeKioskRow kiosks={PROMENADE_KIOSKS} glow={kioskGlow} />
 
       {/* Raisina Hill / Rashtrapati Bhavan silhouette on the southern horizon */}
       <group position={[0, 0, 195]}>

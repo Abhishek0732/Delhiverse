@@ -130,6 +130,14 @@ describe('gameStore menu, pause, settings & mission progression', () => {
     useGameStore.getState().toggleCameraMode();
     expect(useGameStore.getState().cameraMode).toBe('first-person');
 
+    expect(useGameStore.getState().weather).toBe('clear');
+    useGameStore.getState().cycleWeather();
+    expect(useGameStore.getState().weather).toBe('haze');
+    useGameStore.getState().cycleWeather();
+    expect(useGameStore.getState().weather).toBe('rain');
+    useGameStore.getState().cycleWeather();
+    expect(useGameStore.getState().weather).toBe('clear');
+
     useGameStore.getState().setVehiclePaint('bus', '#1d4ed8');
     useGameStore.getState().spawnGarageVehicleInWorld('bus', '#1d4ed8');
     expect(useGameStore.getState().mode).toBe('driving');

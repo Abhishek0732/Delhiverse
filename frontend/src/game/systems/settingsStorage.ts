@@ -1,16 +1,24 @@
 import { z } from 'zod';
+import type { TouchControlsMode } from '../platform/deviceCapabilities';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type TrafficDensity = 'low' | 'medium' | 'high';
+export type WeatherQuality = 'off' | 'reduced' | 'full';
+export type { TouchControlsMode };
 
 export const GameSettingsSchema = z.object({
   masterVolume: z.number().min(0).max(1),
   musicVolume: z.number().min(0).max(1),
+  sfxVolume: z.number().min(0).max(1).default(0.8),
   mouseSensitivity: z.number().min(0.4).max(2.0),
   cameraSensitivity: z.number().min(0.4).max(2.0),
   graphicsQuality: z.enum(['low', 'medium', 'high']),
   renderScale: z.number().min(0.6).max(1.25),
-  trafficDensity: z.enum(['low', 'medium', 'high']).default('high')
+  trafficDensity: z.enum(['low', 'medium', 'high']).default('high'),
+  weatherEffects: z.enum(['off', 'reduced', 'full']).default('full'),
+  touchControlsMode: z.enum(['auto', 'always', 'off']).default('auto'),
+  touchControlOpacity: z.number().min(0.35).max(1).default(0.78),
+  touchJoystickSize: z.number().min(0.8).max(1.35).default(1.0)
 });
 
 export type GameSettings = z.infer<typeof GameSettingsSchema>;
@@ -18,11 +26,16 @@ export type GameSettings = z.infer<typeof GameSettingsSchema>;
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   masterVolume: 0.75,
   musicVolume: 0.85,
+  sfxVolume: 0.8,
   mouseSensitivity: 1.0,
   cameraSensitivity: 1.0,
   graphicsQuality: 'high',
   renderScale: 1.0,
-  trafficDensity: 'high'
+  trafficDensity: 'high',
+  weatherEffects: 'full',
+  touchControlsMode: 'auto',
+  touchControlOpacity: 0.78,
+  touchJoystickSize: 1.0
 };
 
 export const SETTINGS_STORAGE_KEY = 'delhiverse.settings.v1';

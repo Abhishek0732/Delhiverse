@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { getMarketSignTexture } from '../environment/proceduralTextures';
+import type { KioskSpec } from './worldData';
 
 /**
  * Shared geometries and materials for repeated Kartavya Path trees, streetlamps,
@@ -189,6 +191,62 @@ export function KartavyaCurbBorders() {
           <boxGeometry args={seg.size} />
           <meshStandardMaterial color="#b8987a" roughness={0.86} />
         </mesh>
+      ))}
+    </group>
+  );
+}
+
+function KioskUnit({ kiosk, glow }: { kiosk: KioskSpec; glow: number }) {
+  const signTex = useMemo(
+    () => getMarketSignTexture(kiosk.title, kiosk.subtitle, kiosk.signBg),
+    [kiosk.title, kiosk.subtitle, kiosk.signBg]
+  );
+
+  return (
+    <group position={kiosk.pos} rotation={[0, kiosk.rotY, 0]}>
+      <RigidBody type="fixed" colliders="cuboid">
+        <mesh position={[0, 1.45, 0]} castShadow receiveShadow>
+          <boxGeometry args={[3.4, 2.9, 2.4]} />
+          <meshStandardMaterial color="#e7dfd5" roughness={0.82} />
+        </mesh>
+      </RigidBody>
+      <mesh position={[0, 3.05, 0.35]} rotation={[0.18, 0, 0]} castShadow>
+        <boxGeometry args={[3.8, 0.18, 1.9]} />
+        <meshStandardMaterial color={kiosk.awningColor} roughness={0.65} />
+      </mesh>
+      <mesh position={[0, 1.45, 1.24]}>
+        <planeGeometry args={[2.5, 1.1]} />
+        <meshStandardMaterial
+          color="#fef3c7"
+          emissive="#fbbf24"
+          emissiveIntensity={glow}
+          roughness={0.35}
+        />
+      </mesh>
+      <mesh position={[0, 2.55, 1.24]}>
+        <planeGeometry args={[2.8, 0.72]} />
+        <meshStandardMaterial
+          map={signTex ?? undefined}
+          color="#ffffff"
+          emissive="#fef08a"
+          emissiveIntensity={glow * 0.35}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+export function PromenadeKioskRow({
+  kiosks,
+  glow
+}: {
+  kiosks: KioskSpec[];
+  glow: number;
+}) {
+  return (
+    <group>
+      {kiosks.map((kiosk) => (
+        <KioskUnit key={kiosk.id} kiosk={kiosk} glow={glow} />
       ))}
     </group>
   );
