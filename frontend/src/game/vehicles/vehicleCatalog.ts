@@ -21,6 +21,7 @@ export interface VehicleSpec {
   maxSteer: number;
   wheelRadius: number;
   rollFactor: number;
+  lateralGrip: number;
   cameraDist: number;
   cameraHeight: number;
   firstPersonOffset: [number, number, number];
@@ -44,6 +45,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     maxSteer: 0.52,
     wheelRadius: 0.35,
     rollFactor: 0.08,
+    lateralGrip: 9.5,
     cameraDist: 8.2,
     cameraHeight: 1.4,
     firstPersonOffset: [0, 1.48, -1.05],
@@ -70,6 +72,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     maxSteer: 0.5,
     wheelRadius: 0.35,
     rollFactor: 0.065,
+    lateralGrip: 11.0,
     cameraDist: 7.8,
     cameraHeight: 1.35,
     firstPersonOffset: [0, 1.44, -1.0],
@@ -96,6 +99,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     maxSteer: 0.64,
     wheelRadius: 0.28,
     rollFactor: 0.13,
+    lateralGrip: 7.5,
     cameraDist: 6.2,
     cameraHeight: 1.3,
     firstPersonOffset: [0, 1.42, -0.75],
@@ -122,6 +126,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     maxSteer: 0.4,
     wheelRadius: 0.45,
     rollFactor: 0.1,
+    lateralGrip: 8.5,
     cameraDist: 12.2,
     cameraHeight: 2.4,
     firstPersonOffset: [0, 2.18, -3.92],

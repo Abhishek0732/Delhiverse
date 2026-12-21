@@ -76,4 +76,28 @@ describe('stepArcadeVehicle', () => {
     expect(computeVehicleGear(14, 28, false, false)).toBe('3');
     expect(computeVehicleGear(27, 28, false, false)).toBe('5');
   });
+
+  it('induces lateral slip when cornering at speed and amplifies slide under handbrake', () => {
+    const normalTurn = stepArcadeVehicle(
+      18,
+      0,
+      0.45,
+      { throttle: true, brakeReverse: false, steerLeft: true, steerRight: false, handbrake: false },
+      0.08,
+      { lateralGrip: 9.5 }
+    );
+    const handbrakeTurn = stepArcadeVehicle(
+      18,
+      0,
+      0.45,
+      { throttle: false, brakeReverse: false, steerLeft: true, steerRight: false, handbrake: true },
+      0.08,
+      { lateralGrip: 9.5 }
+    );
+
+    expect(Math.abs(normalTurn.lateralSpeed)).toBeGreaterThan(0);
+    expect(Math.abs(handbrakeTurn.lateralSpeed)).toBeGreaterThan(
+      Math.abs(normalTurn.lateralSpeed)
+    );
+  });
 });

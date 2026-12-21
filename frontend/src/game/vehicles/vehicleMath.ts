@@ -15,10 +15,12 @@ export interface VehicleStepOptions {
   turnFactor?: number;
   steerResponse?: number;
   maxSteer?: number;
+  lateralGrip?: number;
 }
 
 export interface VehicleStepResult {
   forwardSpeed: number;
+  lateralSpeed: number;
   yaw: number;
   steerAngle: number;
   vx: number;
@@ -40,7 +42,8 @@ export function stepArcadeVehicle(
   currentSteerAngle: number,
   input: VehicleStepInput,
   dt: number,
-  options?: VehicleStepOptions
+  options?: VehicleStepOptions,
+  currentLateralSpeed = 0
 ): VehicleStepResult {
   const maxFwd = options?.maxForwardSpeed ?? MAX_FORWARD_SPEED;
   const maxRev = options?.maxReverseSpeed ?? MAX_REVERSE_SPEED;
@@ -50,9 +53,10 @@ export function stepArcadeVehicle(
   const turnFactor = options?.turnFactor ?? 2.4;
   const steerResponse = options?.steerResponse ?? 10;
   const maxSteer = options?.maxSteer ?? 0.52;
+  const lateralGrip = options?.lateralGrip ?? 9.5;
 
   let speed = currentSpeed;
-  const handbrakeDecel = Math.max(32, brakeForce * 1.15);
+  const handbrakeDecel = Math.max(24, brakeForce * 0.9);
 
   if (input.handbrake) {
     const sign = Math.sign(speed);
@@ -74,19 +78,33 @@ export function stepArcadeVehicle(
   // Turning rate scales with speed and gently damps at high speed for planted highway control
   const speedFactor = Math.min(1, Math.abs(speed) / 6);
   const highSpeedDamp = 1 / (1 + Math.abs(speed) * 0.032);
+  const handbrakeRotBoost = input.handbrake && Math.abs(speed) > 3 ? 1.22 : 1.0;
   const directionSign = speed >= 0 ? 1 : -1;
-  const turnRate = steerAngle * turnFactor * speedFactor * highSpeedDamp * directionSign;
+  const turnRate =
+    steerAngle * turnFactor * speedFactor * highSpeedDamp * handbrakeRotBoost * directionSign;
   const yaw = currentYaw + turnRate * dt;
+
+  // Lateral tire slip & grip damping (reduced grip during handbrake allows controlled slides)
+  const effectiveGrip = input.handbrake ? lateralGrip * 0.28 : lateralGrip;
+  const slipImpulse = -speed * turnRate * 0.24 * dt;
+  let lateralSpeed =
+    (currentLateralSpeed + slipImpulse) * Math.exp(-effectiveGrip * Math.max(0, dt));
+  if (Math.abs(speed) < 0.2 && Math.abs(lateralSpeed) < 0.05) {
+    lateralSpeed = 0;
+  }
 
   const forwardX = -Math.sin(yaw);
   const forwardZ = -Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
 
   return {
     forwardSpeed: speed,
+    lateralSpeed,
     yaw,
     steerAngle,
-    vx: forwardX * speed,
-    vz: forwardZ * speed
+    vx: forwardX * speed + rightX * lateralSpeed,
+    vz: forwardZ * speed + rightZ * lateralSpeed
   };
 }
 

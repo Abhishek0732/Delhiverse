@@ -42,6 +42,7 @@ function ActiveVehicleBody() {
   );
 
   const forwardSpeedRef = useRef(0);
+  const lateralSpeedRef = useRef(0);
   const yawRef = useRef(initialTransform.yaw);
   const steerAngleRef = useRef(0);
   const wheelSpinRef = useRef(0);
@@ -258,8 +259,10 @@ function ActiveVehicleBody() {
         drag: spec.drag,
         turnFactor: spec.turnFactor,
         steerResponse: spec.steerResponse,
-        maxSteer: spec.maxSteer
-      }
+        maxSteer: spec.maxSteer,
+        lateralGrip: spec.lateralGrip
+      },
+      lateralSpeedRef.current
     );
 
     let nextVx = step.vx;
@@ -321,6 +324,7 @@ function ActiveVehicleBody() {
     }
 
     forwardSpeedRef.current = nextSpeed;
+    lateralSpeedRef.current = nextSpeed === 0 ? 0 : step.lateralSpeed;
     yawRef.current = step.yaw;
     steerAngleRef.current = step.steerAngle;
     wheelSpinRef.current += (nextSpeed / spec.wheelRadius) * delta;
@@ -356,17 +360,21 @@ function ActiveVehicleBody() {
         targetPitch,
         chassisAlpha
       );
+      const speedSus = Math.min(1, Math.abs(nextSpeed) / 14);
+      const roadRipple = Math.sin(wheelSpinRef.current * 0.6) * 0.011 * speedSus;
+      chassisGroupRef.current.position.y = roadRipple - Math.abs(collisionJoltRef.current) * 0.35;
     }
 
-    // Update speed-responsive engine & tire audio
+    // Update speed-responsive engine & tire audio (including lateral slip scrub)
     const speedRatio = Math.abs(nextSpeed) / spec.maxForwardSpeed;
     const isBraking =
       input.jump || (input.backward && nextSpeed > 0.4) || (input.forward && nextSpeed < -0.4);
+    const slipRatio = Math.min(0.85, Math.abs(lateralSpeedRef.current) / 5.5);
     audioManager.updateEngine(spec.kind, speedRatio, input.forward || input.backward);
     audioManager.updateTireSound(
       speedRatio,
       isBraking,
-      Math.abs(step.steerAngle) / Math.max(0.1, spec.maxSteer)
+      Math.abs(step.steerAngle) / Math.max(0.1, spec.maxSteer) + slipRatio
     );
 
     // Update brake/reverse lights & turn indicators only when visual state changes
