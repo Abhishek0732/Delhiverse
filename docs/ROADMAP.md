@@ -36,7 +36,19 @@
 | 5 | Visual atmosphere and environment | **Complete** | Added shared-geometry `BUS_STOP_SHELTERS` (`BusStopShelterRow`) along Kartavya Path, India Gate, Metro Gate, Red Fort, and Noida Sector 18. |
 | 6 | Spatial audio and city ambience | **Complete** | Added stride-synced footsteps (`playFootstep`), `StereoPannerNode` distance-attenuated traffic pass-by ambience, and district-responsive city ambience. |
 | 7 | Missions and meaningful interactions | **Complete** | Added 2 new missions (`dtc-bus-route` 4-stop bus line & `auto-chandni-shuttle`, 10 total) and visible waiting passenger NPCs at `passenger-drop` pickup zones. |
-| 8 | UI, polish, optimization and release validation | **Implemented (Pending Real-Device QA)** | Verified `63/63` unit tests, `tsc --noEmit`, `vite build`, and headless Chromium desktop/mobile E2E checks. Physical Android Chrome & iOS Safari device testing remains pending. |
+| 8 | UI, polish, optimization and release validation | **Implemented (Pending Real-Device QA)** | Verified `66/66` unit tests, `tsc --noEmit`, `vite build`, and headless Chromium desktop/mobile E2E checks. Physical Android Chrome & iOS Safari device testing remains pending. |
+
+---
+
+## DelhiVerse 2.1 — Realistic World & Vehicle Experience
+
+| Step | Name | Status | Notes |
+|---|---|---|---|
+| 1 | Lateral tire grip, handbrake slide & suspension | **Complete** | Per-vehicle `lateralGrip`, lateral slip + handbrake drift in `stepArcadeVehicle()`, suspension ripple, and slip-coupled tire audio (`64/64` tests). |
+| 2 | Road marking instancing | **Complete** | `InstancedRoadMarkings` collapses ~106 centerline dash & zebra stripe meshes into 2 `InstancedMesh` draw calls. |
+| 3 | Traffic dimension clearance & overtake weave | **Complete** | `getVehicleClearanceGap()` using `VEHICLE_SPECS` bumper dimensions + smooth lateral overtake weave on deadlock recovery (`65/65` tests). |
+| 4 | Pedestrian separation & NPC tracking | **Complete** | `computePedestrianSideStep()` sidewalk separation + waiting pickup passenger orientation (`66/66` tests). |
+| 5 | Browser E2E & QA documentation | **Complete (Pending Real-Device QA)** | Verified `66/66` unit tests, `tsc --noEmit`, `vite build`, and headless Chromium E2E (`1280x720`, `390x844`, `844x390`); physical Android/iOS testing remains pending. |
 
 ---
 

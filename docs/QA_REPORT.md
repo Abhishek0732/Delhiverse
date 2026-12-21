@@ -58,9 +58,9 @@ Manual vendor chunking in `frontend/vite.config.ts` splits application code from
 |---|---|---|
 | TypeScript check (`tsc --noEmit`) | **Pass** | Docker `frontend` container |
 | Production Vite build (`vite build`) | **Pass** | Docker `frontend` container |
-| Unit test suite (`vitest run`) | **Pass (63/63 across 15 files)** | Docker `frontend` container (Node environment) |
+| Unit test suite (`vitest run`) | **Pass (66/66 across 15 files)** | Docker `frontend` container (Node environment) |
 | Desktop static render (`1280x720`) | **Pass** | Headless Chromium (`<canvas>` + Main Menu, 0 JS errors) |
 | Mobile portrait static render (`390x844`) | **Pass** | Headless Chromium (`<canvas>` + Main Menu, 0 JS errors) |
 | Mobile landscape static render (`844x390`) | **Pass** | Headless Chromium (`<canvas>` + Main Menu, 0 JS errors) |
-| Headless Chromium interactive E2E (`New Game`, Touch Controls, `noTopOverlap`, `10` Missions, `Pause/Save/Continue`) | **Pass** | Headless Chromium (`1280x720`, `390x844`, `844x390` via CDP) |
+| Headless Chromium interactive E2E (`New Game`, Touch Controls, `noTopOverlap`, `10` Missions, `Pause/Save`) | **Pass** | Headless Chromium (`1280x720`, `390x844`, `844x390` via CDP) |
 | Physical Android Chrome & iOS Safari real-device touch playtest | **Pending Real-Device Testing** | Not yet tested on physical phone/tablet hardware |
