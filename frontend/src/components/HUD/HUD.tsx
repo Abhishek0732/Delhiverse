@@ -12,6 +12,8 @@ import { useGameStore, type TimeOfDay, type WeatherMode } from '../../stores/gam
 import { TouchControls } from '../Controls/TouchControls';
 import { Minimap } from '../Map/Minimap';
 import { MainMenu, PauseMenu } from '../Menus/GameMenus';
+import { HudPanel } from '../ui/HudPanel';
+import { ToastBanner } from '../ui/ToastBanner';
 
 interface DebugTelemetry {
   x: number;
@@ -40,7 +42,6 @@ const WEATHER_LABELS: Record<WeatherMode, string> = {
 export function HUD() {
   const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
-  const isPointerLocked = useGameStore((s) => s.isPointerLocked);
   const showDebug = useGameStore((s) => s.showDebug);
   const touchControlsMode = useGameStore((s) => s.settings.touchControlsMode);
   const touchControlOpacity = useGameStore((s) => s.settings.touchControlOpacity);
@@ -66,6 +67,7 @@ export function HUD() {
   const xp = useGameStore((s) => s.xp);
   const discoveredLocations = useGameStore((s) => s.discoveredLocations);
   const activeMission = useGameStore((s) => s.activeMission);
+  const customWaypoint = useGameStore((s) => s.customWaypoint);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const missionBanner = useGameStore((s) => s.missionBanner);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
@@ -73,6 +75,8 @@ export function HUD() {
   const startMission = useGameStore((s) => s.startMission);
   const cancelActiveMission = useGameStore((s) => s.cancelActiveMission);
   const clearMissionBanner = useGameStore((s) => s.clearMissionBanner);
+  const setPaused = useGameStore((s) => s.setPaused);
+  const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
 
   const currentTrack = CAR_RADIO_TRACKS[radioTrackIndex % CAR_RADIO_TRACKS.length];
 
@@ -187,7 +191,7 @@ export function HUD() {
           </div>
 
           {activeMission ? (
-            <div className="hud-card hud-mission-card">
+            <HudPanel framed className="hud-mission-card">
               <div className="hud-mission-head">
                 <div className="hud-eyebrow">
                   {MISSION_TYPE_LABELS[activeMission.type].toUpperCase()} •{' '}
@@ -214,23 +218,15 @@ export function HUD() {
                 {activeMission.requireStop ? ' (Stop inside)' : ''} • Reward: ₹
                 {activeMission.rewardRupees}
               </div>
-            </div>
-          ) : (
-            <div className="hud-card hud-mission-card">
-              <div className="hud-eyebrow">FREE EXPLORATION</div>
-              <div className="hud-mission-desc">
-                {showTouch ? (
-                  <>
-                    Tap <strong>Missions</strong> to start a mission or explore Delhi freely.
-                  </>
-                ) : (
-                  <>
-                    Press <strong>M</strong> to start the next mission or explore Delhi freely.
-                  </>
-                )}
+            </HudPanel>
+          ) : customWaypoint ? (
+            <HudPanel className="hud-mission-card">
+              <div className="hud-eyebrow" style={{ color: 'var(--dv-teal)' }}>
+                WAYPOINT ACTIVE
               </div>
-            </div>
-          )}
+              <div className="hud-mission-desc">{customWaypoint.label}</div>
+            </HudPanel>
+          ) : null}
         </div>
 
         <div className="hud-card hud-compass" aria-label="Compass heading">
@@ -291,14 +287,9 @@ export function HUD() {
 
       {/* Center banners & prompts */}
       <div className="hud-center-stack">
-        {missionBanner && <div className="hud-mission-toast">{missionBanner}</div>}
+        {missionBanner && <ToastBanner message={missionBanner} />}
         {interactionPrompt && !isPaused && !showTouch && (
           <div className="hud-interact-pill">{interactionPrompt}</div>
-        )}
-        {!isPointerLocked && !isPaused && !showTouch && (
-          <div className="hud-center-hint">
-            Click view to lock mouse camera (or drag mouse) • Esc to pause
-          </div>
         )}
       </div>
 
@@ -419,13 +410,21 @@ export function HUD() {
                   </button>
                 </div>
               )}
-              <div className="hud-card hud-speedometer">
+              <div className="hud-card hud-speedometer dv-speedo-cluster">
                 <div className="hud-eyebrow hud-speed-vehicle">
                   {activeVehicleLabel.toUpperCase()}
                 </div>
                 <div className="hud-speed-row">
                   <div className="hud-speed-value">{speedKmh}</div>
                   <div className="hud-gear-pill">{vehicleGear}</div>
+                </div>
+                <div className="dv-rpm-track" aria-label="Engine RPM">
+                  <div
+                    className="dv-rpm-fill"
+                    style={{
+                      width: `${Math.min(100, Math.max(12, Math.round((speedKmh % 28) * 3.2 + 16)))}%`
+                    }}
+                  />
                 </div>
                 <div className="hud-speed-unit">
                   KM/H • {cameraMode === 'first-person' ? '1ST CAM' : '3RD CAM'}
@@ -437,16 +436,30 @@ export function HUD() {
           ) : (
             !activeMission &&
             !showTouch && (
-              <button
-                type="button"
-                className="hud-button hud-action-btn"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  startMission(selectNextMission(completedMissionIds));
-                }}
-              >
-                Start Next Mission [M]
-              </button>
+              <div className="dv-hud-quick-actions">
+                <button
+                  type="button"
+                  className="hud-button hud-action-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    startMission(selectNextMission(completedMissionIds));
+                  }}
+                >
+                  Next Mission [M]
+                </button>
+                <button
+                  type="button"
+                  className="menu-link-btn"
+                  style={{ pointerEvents: 'auto' }}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setPaused(true);
+                    setMenuSubpanel('map');
+                  }}
+                >
+                  Map
+                </button>
+              </div>
             )
           )}
         </div>

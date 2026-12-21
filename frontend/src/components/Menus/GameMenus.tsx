@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import {
   CENTRAL_DELHI_MISSIONS,
-  MISSION_TYPE_LABELS
+  MISSION_TYPE_LABELS,
+  type MissionType
 } from '../../game/missions/missionDefs';
 import type {
   GraphicsQuality,
@@ -10,8 +11,27 @@ import type {
   TrafficDensity,
   WeatherQuality
 } from '../../game/systems/settingsStorage';
+import { isVehicleUnlocked, VEHICLE_ORDER, VEHICLE_SPECS } from '../../game/vehicles/vehicleCatalog';
 import { useGameStore } from '../../stores/gameStore';
+import { WorldMapModal } from '../Map/WorldMapModal';
+import { GameButton } from '../ui/GameButton';
+import { KeybindBadge } from '../ui/KeybindBadge';
+import { ModalShell } from '../ui/ModalShell';
 import { GaragePanel } from './GarageModal';
+
+function TouchControlsLegend() {
+  return (
+    <div className="controls-group">
+      <h3>Touch Controls (Mobile &amp; Tablet)</h3>
+      <div className="controls-grid">
+        <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
+        <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
+        <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
+        <span><strong>Enter / Exit / FM</strong></span><span>Board/leave vehicle &amp; switch Car FM</span>
+      </div>
+    </div>
+  );
+}
 
 function SettingsPanel({ onBack }: { onBack: () => void }) {
   const settings = useGameStore((s) => s.settings);
@@ -19,17 +39,7 @@ function SettingsPanel({ onBack }: { onBack: () => void }) {
   const resetSettings = useGameStore((s) => s.resetSettings);
 
   return (
-    <div className="menu-card menu-subpanel" role="dialog" aria-label="Settings">
-      <div className="menu-header-row">
-        <div>
-          <div className="hud-eyebrow">PREFERENCES</div>
-          <h2 className="menu-title">Settings</h2>
-        </div>
-        <button type="button" className="menu-link-btn" onClick={onBack}>
-          Back
-        </button>
-      </div>
-
+    <ModalShell eyebrow="PREFERENCES" title="Settings" ariaLabel="Settings" onBack={onBack}>
       <div className="settings-list">
         <label className="setting-row">
           <div className="setting-label">
@@ -226,114 +236,82 @@ function SettingsPanel({ onBack }: { onBack: () => void }) {
             onChange={(e) => updateSettings({ touchJoystickSize: Number(e.target.value) })}
           />
         </label>
-        <div className="controls-group">
-          <h3>Touch Controls (Mobile &amp; Tablet)</h3>
-          <div className="controls-grid">
-            <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
-            <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
-            <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
-            <span><strong>Enter / Exit</strong></span><span>Board or leave nearest vehicle</span>
-          </div>
-        </div>
       </div>
 
       <div className="menu-footer-actions">
-        <button type="button" className="menu-secondary-btn" onClick={resetSettings}>
+        <GameButton variant="secondary" onClick={resetSettings}>
           Reset Defaults
-        </button>
-        <button type="button" className="hud-button" onClick={onBack}>
+        </GameButton>
+        <GameButton variant="primary" onClick={onBack}>
           Done
-        </button>
+        </GameButton>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
 function ControlsPanel({ onBack }: { onBack: () => void }) {
   return (
-    <div className="menu-card menu-subpanel" role="dialog" aria-label="Controls and How to Play">
-      <div className="menu-header-row">
-        <div>
-          <div className="hud-eyebrow">HOW TO PLAY</div>
-          <h2 className="menu-title">Controls</h2>
-        </div>
-        <button type="button" className="menu-link-btn" onClick={onBack}>
-          Back
-        </button>
-      </div>
-
+    <ModalShell
+      eyebrow="HOW TO PLAY"
+      title="Controls"
+      ariaLabel="Controls and How to Play"
+      onBack={onBack}
+    >
       <div className="controls-sections">
         <div className="controls-group">
           <h3>On Foot</h3>
           <div className="controls-grid">
-            <span><strong>W / A / S / D</strong> or Arrows</span><span>Move</span>
-            <span><strong>Shift</strong></span><span>Sprint</span>
-            <span><strong>Space</strong></span><span>Jump</span>
-            <span><strong>E</strong></span><span>Enter nearest vehicle</span>
+            <span><KeybindBadge keys="W A S D" /></span><span>Move</span>
+            <span><KeybindBadge keys="Shift" /></span><span>Sprint</span>
+            <span><KeybindBadge keys="Space" /></span><span>Jump</span>
+            <span><KeybindBadge keys="E" /></span><span>Enter nearest vehicle</span>
           </div>
         </div>
 
         <div className="controls-group">
           <h3>Driving</h3>
           <div className="controls-grid">
-            <span><strong>W / S</strong></span><span>Accelerate / Reverse</span>
-            <span><strong>A / D</strong></span><span>Steer</span>
-            <span><strong>Space</strong></span><span>Handbrake</span>
-            <span><strong>H</strong></span><span>Horn</span>
-            <span><strong>C</strong></span><span>Toggle 1st / 3rd person camera</span>
-            <span><strong>R</strong></span><span>Reset vehicle</span>
-            <span><strong>N</strong></span><span>Next Car FM song</span>
-            <span><strong>E</strong></span><span>Exit vehicle</span>
+            <span><KeybindBadge keys="W / S" /></span><span>Accelerate / Reverse</span>
+            <span><KeybindBadge keys="A / D" /></span><span>Steer</span>
+            <span><KeybindBadge keys="Space" /></span><span>Handbrake slide</span>
+            <span><KeybindBadge keys="H" /></span><span>Horn</span>
+            <span><KeybindBadge keys="C" /></span><span>1st / 3rd person camera</span>
+            <span><KeybindBadge keys="R" /></span><span>Reset vehicle</span>
+            <span><KeybindBadge keys="N" /></span><span>Next Car FM song</span>
+            <span><KeybindBadge keys="E" /></span><span>Exit vehicle</span>
           </div>
         </div>
 
         <div className="controls-group">
           <h3>Camera, World &amp; Menus</h3>
           <div className="controls-grid">
-            <span><strong>Click View / Drag</strong></span><span>Mouse look</span>
-            <span><strong>Mouse Wheel</strong></span><span>Zoom camera</span>
-            <span><strong>G</strong></span><span>Open Vehicle Garage</span>
-            <span><strong>T</strong></span><span>Cycle Golden Hour / Dusk / Night</span>
-            <span><strong>V</strong></span><span>Cycle Clear / Haze / Rain weather</span>
-            <span><strong>M</strong></span><span>Start next mission</span>
-            <span><strong>U</strong></span><span>Mute / unmute audio</span>
-            <span><strong>F3</strong></span><span>Toggle debug telemetry</span>
-            <span><strong>Esc</strong></span><span>Pause / release mouse</span>
+            <span><KeybindBadge keys="Click / Drag" /></span><span>Mouse look</span>
+            <span><KeybindBadge keys="Wheel" /></span><span>Zoom camera</span>
+            <span><KeybindBadge keys="G" /></span><span>Open Vehicle Garage</span>
+            <span><KeybindBadge keys="T / V" /></span><span>Cycle Time / Weather</span>
+            <span><KeybindBadge keys="M" /></span><span>Start next mission</span>
+            <span><KeybindBadge keys="U" /></span><span>Mute / unmute audio</span>
+            <span><KeybindBadge keys="F3" /></span><span>Debug telemetry</span>
+            <span><KeybindBadge keys="Esc" /></span><span>Pause / release mouse</span>
           </div>
         </div>
-        <div className="controls-group">
-          <h3>Touch Controls (Mobile &amp; Tablet)</h3>
-          <div className="controls-grid">
-            <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
-            <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
-            <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
-            <span><strong>Enter / Exit</strong></span><span>Board or leave nearest vehicle</span>
-          </div>
-        </div>
+
+        <TouchControlsLegend />
       </div>
 
       <div className="menu-footer-actions">
-        <button type="button" className="hud-button" onClick={onBack}>
+        <GameButton variant="primary" onClick={onBack}>
           Back
-        </button>
+        </GameButton>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
 function AboutPanel({ onBack }: { onBack: () => void }) {
   return (
-    <div className="menu-card menu-subpanel" role="dialog" aria-label="About DelhiVerse">
-      <div className="menu-header-row">
-        <div>
-          <div className="hud-eyebrow">ABOUT</div>
-          <h2 className="menu-title">DelhiVerse</h2>
-        </div>
-        <button type="button" className="menu-link-btn" onClick={onBack}>
-          Back
-        </button>
-      </div>
-
+    <ModalShell eyebrow="ABOUT" title="DelhiVerse" ariaLabel="About DelhiVerse" onBack={onBack}>
       <p className="menu-body-copy">
         DelhiVerse is a client-side, single-player 3D open-world exploration and driving game set
         across Delhi NCR. Everything runs locally in your browser with no server or account
@@ -354,47 +332,131 @@ function AboutPanel({ onBack }: { onBack: () => void }) {
           <strong>Audio Attribution:</strong> <em>Naraina</em>, <em>Jalandhar</em>, and{' '}
           <em>Dhaka</em> by Kevin MacLeod (incompetech.com), CC-BY 4.0.
         </div>
-        <div className="controls-group">
-          <h3>Touch Controls (Mobile &amp; Tablet)</h3>
-          <div className="controls-grid">
-            <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
-            <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
-            <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
-            <span><strong>Enter / Exit</strong></span><span>Board or leave nearest vehicle</span>
-          </div>
-        </div>
       </div>
 
       <div className="menu-footer-actions">
-        <button type="button" className="hud-button" onClick={onBack}>
+        <GameButton variant="primary" onClick={onBack}>
           Back
-        </button>
+        </GameButton>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
+function StatisticsPanel({ onBack }: { onBack: () => void }) {
+  const wallet = useGameStore((s) => s.wallet);
+  const xp = useGameStore((s) => s.xp);
+  const discoveredLocations = useGameStore((s) => s.discoveredLocations);
+  const completedMissionIds = useGameStore((s) => s.completedMissionIds);
+  const missionBestTimes = useGameStore((s) => s.missionBestTimes);
+  const districtLabel = useGameStore((s) => s.districtLabel);
+  const unlockedVehicles = VEHICLE_ORDER.filter((k) => isVehicleUnlocked(k, xp)).length;
+
+  return (
+    <ModalShell
+      eyebrow="PLAYER DOSSIER"
+      title="Statistics"
+      ariaLabel="DelhiVerse Statistics"
+      onBack={onBack}
+    >
+      <div className="dv-stats-grid">
+        <div className="dv-stat-tile">
+          <span>WALLET</span>
+          <strong style={{ color: 'var(--dv-green)' }}>₹{wallet}</strong>
+        </div>
+        <div className="dv-stat-tile">
+          <span>EXPERIENCE</span>
+          <strong>{xp} XP</strong>
+        </div>
+        <div className="dv-stat-tile">
+          <span>DISTRICTS</span>
+          <strong>{discoveredLocations.length} / 10</strong>
+        </div>
+        <div className="dv-stat-tile">
+          <span>MISSIONS</span>
+          <strong>
+            {completedMissionIds.length} / {CENTRAL_DELHI_MISSIONS.length}
+          </strong>
+        </div>
+        <div className="dv-stat-tile">
+          <span>VEHICLES UNLOCKED</span>
+          <strong>
+            {unlockedVehicles} / {VEHICLE_ORDER.length}
+          </strong>
+        </div>
+        <div className="dv-stat-tile">
+          <span>CURRENT LOCATION</span>
+          <strong style={{ fontSize: 13 }}>{districtLabel}</strong>
+        </div>
+      </div>
+
+      <div className="hud-eyebrow" style={{ marginTop: 18 }}>
+        BEST MISSION TIMES
+      </div>
+      <div className="dv-best-times-list">
+        {CENTRAL_DELHI_MISSIONS.map((m) => {
+          const best = missionBestTimes[m.id];
+          return (
+            <div key={m.id} className="dv-best-time-row">
+              <span>{m.title}</span>
+              <strong>{best !== undefined ? `${best}s` : '—'}</strong>
+            </div>
+          );
+        })}
+      </div>
+    </ModalShell>
+  );
+}
+
+const MISSION_CATEGORIES: Array<{ id: 'all' | MissionType; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'passenger-drop', label: 'Passenger' },
+  { id: 'city-delivery', label: 'Delivery' },
+  { id: 'landmark-visit', label: 'Landmark' },
+  { id: 'checkpoint-drive', label: 'Circuit' },
+  { id: 'free-exploration', label: 'Explore' }
+];
+
 function MissionsPanel({ onBack }: { onBack: () => void }) {
+  const [category, setCategory] = useState<'all' | MissionType>('all');
+  const screen = useGameStore((s) => s.screen);
   const activeMission = useGameStore((s) => s.activeMission);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const missionBestTimes = useGameStore((s) => s.missionBestTimes);
+  const startNewGame = useGameStore((s) => s.startNewGame);
   const startMission = useGameStore((s) => s.startMission);
   const cancelActiveMission = useGameStore((s) => s.cancelActiveMission);
+  const setCustomWaypoint = useGameStore((s) => s.setCustomWaypoint);
+  const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
+
+  const visibleMissions =
+    category === 'all'
+      ? CENTRAL_DELHI_MISSIONS
+      : CENTRAL_DELHI_MISSIONS.filter((m) => m.type === category);
 
   return (
-    <div className="menu-card menu-subpanel missions-panel" role="dialog" aria-label="DelhiVerse Missions">
-      <div className="menu-header-row">
-        <div>
-          <div className="hud-eyebrow">ACTIVITIES &amp; PROGRESSION</div>
-          <h2 className="menu-title">Delhi Missions</h2>
-        </div>
-        <button type="button" className="menu-link-btn" onClick={onBack}>
-          Back
-        </button>
+    <ModalShell
+      eyebrow="ACTIVITIES & PROGRESSION"
+      title="Delhi Missions"
+      ariaLabel="DelhiVerse Missions"
+      onBack={onBack}
+      className="missions-panel"
+    >
+      <div className="dv-mission-tabs">
+        {MISSION_CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={`dv-tab-pill ${category === cat.id ? 'active' : ''}`}
+            onClick={() => setCategory(cat.id)}
+          >
+            {cat.label}
+          </button>
+        ))}
       </div>
 
       <div className="missions-list">
-        {CENTRAL_DELHI_MISSIONS.map((m) => {
+        {visibleMissions.map((m) => {
           const isCompleted = completedMissionIds.includes(m.id);
           const isActive = activeMission?.id === m.id;
           const bestSec = missionBestTimes[m.id];
@@ -403,7 +465,8 @@ function MissionsPanel({ onBack }: { onBack: () => void }) {
             <div key={m.id} className={`mission-row-card ${isActive ? 'active' : ''}`}>
               <div className="mission-row-info">
                 <div className="hud-eyebrow">
-                  {MISSION_TYPE_LABELS[m.type].toUpperCase()}
+                  {MISSION_TYPE_LABELS[m.type].toUpperCase()} • {m.checkpoints.length} STOP
+                  {m.checkpoints.length > 1 ? 'S' : ''}
                   {m.timeLimitSec ? ` • ${m.timeLimitSec}s` : ' • UNTIMED'}
                   {isCompleted ? ' • COMPLETED' : ''}
                   {bestSec !== undefined ? ` • BEST ${bestSec}s` : ''}
@@ -412,34 +475,43 @@ function MissionsPanel({ onBack }: { onBack: () => void }) {
                 <div className="mission-row-desc">{m.description}</div>
                 <div className="mission-row-reward">
                   {isCompleted
-                    ? 'Reward already claimed (replay for best time)'
-                    : `First-Clear Reward: ₹${m.rewardRupees} • ${m.rewardXp} XP`}
+                    ? 'Reward claimed (replay for best time)'
+                    : `Reward: ₹${m.rewardRupees} • ${m.rewardXp} XP`}
                 </div>
               </div>
               <div className="mission-row-actions">
+                <GameButton
+                  variant="ghost"
+                  onClick={() => {
+                    setCustomWaypoint({ label: m.startLabel, pos: m.startPos });
+                    setMenuSubpanel('map');
+                  }}
+                >
+                  Map
+                </GameButton>
                 {isActive ? (
-                  <button
-                    type="button"
-                    className="menu-danger-btn"
-                    onClick={() => cancelActiveMission()}
-                  >
+                  <GameButton variant="danger" onClick={() => cancelActiveMission()}>
                     Cancel
-                  </button>
+                  </GameButton>
                 ) : (
-                  <button
-                    type="button"
-                    className="hud-button"
-                    onClick={() => startMission(m)}
+                  <GameButton
+                    variant="primary"
+                    onClick={() => {
+                      if (screen !== 'playing') {
+                        startNewGame();
+                      }
+                      startMission(m);
+                    }}
                   >
                     {isCompleted ? 'Replay' : 'Start'}
-                  </button>
+                  </GameButton>
                 )}
               </div>
             </div>
           );
         })}
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -452,42 +524,41 @@ export function MainMenu() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const startNewGame = useGameStore((s) => s.startNewGame);
+  const exploreDelhi = useGameStore((s) => s.exploreDelhi);
   const continueSavedGame = useGameStore((s) => s.continueSavedGame);
   const deleteSavedGame = useGameStore((s) => s.deleteSavedGame);
   const importSaveJsonString = useGameStore((s) => s.importSaveJsonString);
 
   return (
-    <div className="menu-backdrop">
+    <div className="menu-backdrop dv-main-backdrop">
       {menuSubpanel === 'settings' && <SettingsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'about' && <AboutPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'garage' && <GaragePanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'missions' && <MissionsPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'map' && <WorldMapModal onBack={() => setMenuSubpanel('none')} />}
 
       {menuSubpanel === 'none' && (
-        <div className="menu-card main-menu-card" role="dialog" aria-label="DelhiVerse Main Menu">
-          <div className="hud-eyebrow">OPEN-WORLD DELHI NCR • PROTOTYPE</div>
-          <h1 className="main-menu-title">DelhiVerse</h1>
-          <p className="menu-body-copy">
-            Explore Kartavya Path, India Gate, Red Fort, bustling markets, and Noida Sector 18 on
-            foot or behind the wheel.
-          </p>
+        <aside className="dv-main-rail" role="dialog" aria-label="DelhiVerse Main Menu">
+          <div className="dv-brand-block">
+            <div className="hud-eyebrow">NEW DELHI • OPEN WORLD</div>
+            <h1 className="main-menu-title dv-hero-title">DelhiVerse</h1>
+            <div className="dv-accent-divider" />
+            <p className="menu-body-copy">
+              Kartavya Path, India Gate, Red Fort, Chandni Chowk, and Noida Sector 18 — on foot or
+              behind the wheel.
+            </p>
+          </div>
 
           {confirmNewGame ? (
             <div className="menu-confirm-box">
-              <p>
-                Start a New Game? Your existing browser-local saved progress will be cleared.
-              </p>
+              <p>Start a New Game? Your existing browser-local saved progress will be cleared.</p>
               <div className="menu-footer-actions">
-                <button
-                  type="button"
-                  className="menu-secondary-btn"
-                  onClick={() => setConfirmNewGame(false)}
-                >
+                <GameButton variant="secondary" onClick={() => setConfirmNewGame(false)}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="menu-danger-btn"
+                </GameButton>
+                <GameButton
+                  variant="danger"
                   onClick={() => {
                     audioManager.unlock();
                     setConfirmNewGame(false);
@@ -495,26 +566,26 @@ export function MainMenu() {
                   }}
                 >
                   Reset &amp; Start New Game
-                </button>
+                </GameButton>
               </div>
             </div>
           ) : (
-            <div className="menu-button-stack">
+            <nav className="dv-rail-nav" aria-label="Main navigation">
               {hasSave && (
-                <button
-                  type="button"
-                  className="hud-button menu-primary-btn"
+                <GameButton
+                  variant="primary"
+                  className="dv-rail-btn"
                   onClick={() => {
                     audioManager.unlock();
                     void continueSavedGame();
                   }}
                 >
                   Continue Saved Game
-                </button>
+                </GameButton>
               )}
-              <button
-                type="button"
-                className={hasSave ? 'menu-secondary-btn' : 'hud-button menu-primary-btn'}
+              <GameButton
+                variant={hasSave ? 'rail' : 'primary'}
+                className="dv-rail-btn"
                 onClick={() => {
                   if (hasSave) {
                     setConfirmNewGame(true);
@@ -525,68 +596,84 @@ export function MainMenu() {
                 }}
               >
                 New Game
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
+              </GameButton>
+              <GameButton
+                variant="rail"
+                className="dv-rail-btn"
+                onClick={() => {
+                  audioManager.unlock();
+                  exploreDelhi();
+                }}
+              >
+                Explore Delhi
+              </GameButton>
+              <GameButton
+                variant="rail"
+                className="dv-rail-btn"
+                onClick={() => setMenuSubpanel('missions')}
+              >
+                Missions ({CENTRAL_DELHI_MISSIONS.length})
+              </GameButton>
+              <GameButton
+                variant="rail"
+                className="dv-rail-btn"
                 onClick={() => setMenuSubpanel('garage')}
               >
-                Vehicle Garage
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => setMenuSubpanel('controls')}
+                Garage
+              </GameButton>
+              <GameButton
+                variant="rail"
+                className="dv-rail-btn"
+                onClick={() => setMenuSubpanel('map')}
               >
-                Controls / How to Play
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
+                Map
+              </GameButton>
+              <GameButton
+                variant="rail"
+                className="dv-rail-btn"
                 onClick={() => setMenuSubpanel('settings')}
               >
                 Settings
+              </GameButton>
+            </nav>
+          )}
+
+          <div className="dv-rail-footer">
+            <div className="dv-rail-links">
+              <button type="button" className="dv-text-link" onClick={() => setMenuSubpanel('controls')}>
+                Controls
               </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                Import Save Backup (.json)
+              <button type="button" className="dv-text-link" onClick={() => fileInputRef.current?.click()}>
+                Import Save
               </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  void file.text().then(async (raw) => {
-                    audioManager.unlock();
-                    const ok = await importSaveJsonString(raw);
-                    if (!ok) {
-                      setImportStatus('Invalid or unsupported save backup file.');
-                    }
-                  });
-                }}
-              />
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => setMenuSubpanel('about')}
-              >
+              <button type="button" className="dv-text-link" onClick={() => setMenuSubpanel('about')}>
                 About
               </button>
             </div>
-          )}
-          {importStatus && <p className="menu-body-copy">{importStatus}</p>}
-          <p className="menu-body-copy" style={{ fontSize: '0.78rem', opacity: 0.78, marginTop: '0.75rem' }}>
-            Saves stay locally in this browser (IndexedDB/LocalStorage) and do not sync
-            automatically across phone, tablet, and desktop.
-          </p>
-        </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                void file.text().then(async (raw) => {
+                  audioManager.unlock();
+                  const ok = await importSaveJsonString(raw);
+                  if (!ok) {
+                    setImportStatus('Invalid or unsupported save backup file.');
+                  }
+                });
+              }}
+            />
+            {importStatus && <p className="menu-body-copy">{importStatus}</p>}
+            <p className="dv-local-save-note">
+              Local browser saves (IndexedDB/LocalStorage) do not sync across devices.
+            </p>
+          </div>
+        </aside>
       )}
     </div>
   );
@@ -600,6 +687,8 @@ export function PauseMenu() {
   const activeMission = useGameStore((s) => s.activeMission);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const discoveredLocations = useGameStore((s) => s.discoveredLocations);
+  const districtLabel = useGameStore((s) => s.districtLabel);
+  const selectedGarageVehicle = useGameStore((s) => s.selectedGarageVehicle);
   const xp = useGameStore((s) => s.xp);
   const wallet = useGameStore((s) => s.wallet);
 
@@ -623,144 +712,170 @@ export function PauseMenu() {
       {menuSubpanel === 'controls' && <ControlsPanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'garage' && <GaragePanel onBack={() => setMenuSubpanel('none')} />}
       {menuSubpanel === 'missions' && <MissionsPanel onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'map' && <WorldMapModal onBack={() => setMenuSubpanel('none')} />}
+      {menuSubpanel === 'statistics' && <StatisticsPanel onBack={() => setMenuSubpanel('none')} />}
 
       {menuSubpanel === 'none' && (
-        <div className="menu-card hud-pause-modal" role="dialog" aria-label="Game Paused">
-          <div className="hud-eyebrow">PAUSED</div>
-          <h2 className="menu-title">DelhiVerse</h2>
-          <p className="menu-body-copy">
-            Discovered {discoveredLocations.length}/10 areas • Completed{' '}
-            {completedMissionIds.length} mission(s) • ₹{wallet}
-          </p>
+        <div className="menu-card dv-pause-shell" role="dialog" aria-label="Game Paused">
+          <div className="dv-pause-grid">
+            <div className="dv-pause-nav-col">
+              <div className="hud-eyebrow">PAUSED</div>
+              <h2 className="menu-title" style={{ marginBottom: 14 }}>DelhiVerse</h2>
 
-          {confirmExit ? (
-            <div className="menu-confirm-box">
-              <p>
-                Return to Main Menu? Unsaved session progress (₹{wallet}, {xp} XP,{' '}
-                {completedMissionIds.length} completed missions) will be reset.
-              </p>
-              <div className="menu-footer-actions">
-                <button
-                  type="button"
-                  className="menu-secondary-btn"
-                  onClick={() => setConfirmExit(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="menu-danger-btn"
-                  onClick={() => {
-                    setConfirmExit(false);
-                    returnToMainMenu();
-                  }}
-                >
-                  Leave to Menu
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="menu-button-stack">
-              <button
-                type="button"
-                className="hud-button menu-primary-btn"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  setPaused(false);
-                }}
-              >
-                Resume
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => setMenuSubpanel('garage')}
-              >
-                Vehicle Garage
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => setMenuSubpanel('missions')}
-              >
-                Missions ({completedMissionIds.length}/{CENTRAL_DELHI_MISSIONS.length})
-              </button>
-              {activeMission && (
-                <button
-                  type="button"
-                  className="menu-secondary-btn"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    restartActiveMission();
-                  }}
-                >
-                  Restart Mission ({activeMission.title})
-                </button>
+              {confirmExit ? (
+                <div className="menu-confirm-box">
+                  <p>
+                    Return to Main Menu? Unsaved session progress (₹{wallet}, {xp} XP,{' '}
+                    {completedMissionIds.length} completed missions) will be reset.
+                  </p>
+                  <div className="menu-footer-actions">
+                    <GameButton variant="secondary" onClick={() => setConfirmExit(false)}>
+                      Cancel
+                    </GameButton>
+                    <GameButton
+                      variant="danger"
+                      onClick={() => {
+                        setConfirmExit(false);
+                        returnToMainMenu();
+                      }}
+                    >
+                      Leave to Menu
+                    </GameButton>
+                  </div>
+                </div>
+              ) : (
+                <div className="dv-rail-nav">
+                  <GameButton
+                    variant="primary"
+                    className="dv-rail-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setPaused(false);
+                    }}
+                  >
+                    Resume
+                  </GameButton>
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => setMenuSubpanel('map')}
+                  >
+                    Map
+                  </GameButton>
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => setMenuSubpanel('missions')}
+                  >
+                    Missions ({completedMissionIds.length}/{CENTRAL_DELHI_MISSIONS.length})
+                  </GameButton>
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => setMenuSubpanel('garage')}
+                  >
+                    Garage
+                  </GameButton>
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => setMenuSubpanel('statistics')}
+                  >
+                    Statistics
+                  </GameButton>
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => setMenuSubpanel('settings')}
+                  >
+                    Settings
+                  </GameButton>
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => {
+                      void saveCurrentGame(false).then((ok) => {
+                        setSaveFeedback(
+                          ok
+                            ? 'Saved locally to this browser.'
+                            : 'Could not save to browser storage.'
+                        );
+                      });
+                    }}
+                  >
+                    Save Game
+                  </GameButton>
+                  {activeMission && (
+                    <GameButton
+                      variant="rail"
+                      className="dv-rail-btn"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        restartActiveMission();
+                      }}
+                    >
+                      Restart Mission
+                    </GameButton>
+                  )}
+                  <GameButton
+                    variant="rail"
+                    className="dv-rail-btn"
+                    onClick={() => {
+                      if (hasProgress) {
+                        setConfirmExit(true);
+                      } else {
+                        returnToMainMenu();
+                      }
+                    }}
+                  >
+                    Return to Main Menu
+                  </GameButton>
+                </div>
               )}
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => {
-                  void saveCurrentGame(false).then((ok) => {
-                    setSaveFeedback(
-                      ok ? 'Saved locally to this browser.' : 'Could not save to browser storage.'
-                    );
-                  });
-                }}
-              >
-                Save Game
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => {
-                  const json = exportCurrentSaveJson();
-                  const blob = new Blob([json], { type: 'application/json' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `delhiverse-save-${new Date().toISOString().slice(0, 10)}.json`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                  setSaveFeedback('Downloaded save backup (.json).');
-                }}
-              >
-                Export Save Backup (.json)
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => setMenuSubpanel('settings')}
-              >
-                Settings
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => setMenuSubpanel('controls')}
-              >
-                Controls / How to Play
-              </button>
-              <button
-                type="button"
-                className="menu-secondary-btn"
-                onClick={() => {
-                  if (hasProgress) {
-                    setConfirmExit(true);
-                  } else {
-                    returnToMainMenu();
-                  }
-                }}
-              >
-                Return to Main Menu
-              </button>
             </div>
-          )}
-          {saveFeedback && (
-            <p className="menu-body-copy" style={{ marginTop: '0.6rem', color: '#bbf7d0' }}>
-              {saveFeedback}
-            </p>
-          )}
+
+            <div className="dv-pause-dossier-col">
+              <div className="hud-eyebrow">SESSION DOSSIER</div>
+              <div className="dv-dossier-list">
+                <div><span>Location</span><strong>{districtLabel}</strong></div>
+                <div><span>Wallet</span><strong style={{ color: 'var(--dv-green)' }}>₹{wallet}</strong></div>
+                <div><span>Experience</span><strong>{xp} XP</strong></div>
+                <div><span>Areas</span><strong>{discoveredLocations.length} / 10</strong></div>
+                <div><span>Active Vehicle</span><strong>{VEHICLE_SPECS[selectedGarageVehicle].label}</strong></div>
+                <div>
+                  <span>Mission</span>
+                  <strong>{activeMission ? activeMission.title : 'Free Exploration'}</strong>
+                </div>
+              </div>
+
+              <div className="dv-dossier-actions">
+                <GameButton
+                  variant="secondary"
+                  onClick={() => {
+                    const json = exportCurrentSaveJson();
+                    const blob = new Blob([json], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `delhiverse-save-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    setSaveFeedback('Downloaded save backup (.json).');
+                  }}
+                >
+                  Export Save (.json)
+                </GameButton>
+                <GameButton variant="ghost" onClick={() => setMenuSubpanel('controls')}>
+                  Controls
+                </GameButton>
+              </div>
+              {saveFeedback && (
+                <p className="menu-body-copy" style={{ marginTop: 10, color: '#bbf7d0' }}>
+                  {saveFeedback}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

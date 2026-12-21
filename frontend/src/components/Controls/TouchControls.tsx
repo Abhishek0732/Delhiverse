@@ -268,6 +268,16 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
           className="touch-pill-btn"
           onClick={() => {
             setPaused(true);
+            setMenuSubpanel('map');
+          }}
+        >
+          Map
+        </button>
+        <button
+          type="button"
+          className="touch-pill-btn"
+          onClick={() => {
+            setPaused(true);
             setMenuSubpanel('garage');
           }}
         >

@@ -10,6 +10,8 @@ import {
 } from '../../game/vehicles/vehicleCatalog';
 import { VehicleMesh } from '../../game/vehicles/VehicleMesh';
 import { useGameStore } from '../../stores/gameStore';
+import { GameButton } from '../ui/GameButton';
+import { ModalShell } from '../ui/ModalShell';
 
 function TurntableVehicle({ kind, paintColor }: { kind: VehicleKind; paintColor: string }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -49,18 +51,16 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
   const speedPct = Math.round((spec.maxForwardSpeed / 30) * 100);
   const accelPct = Math.round((spec.accel / 24) * 100);
   const handlingPct = Math.round((spec.turnFactor / 3.6) * 100);
+  const gripPct = Math.round((spec.lateralGrip / 12) * 100);
 
   return (
-    <div className="menu-card garage-panel" role="dialog" aria-label="DelhiVerse Garage">
-      <div className="menu-header-row">
-        <div>
-          <div className="hud-eyebrow">VEHICLE GARAGE</div>
-          <h2 className="menu-title">Select &amp; Customize</h2>
-        </div>
-        <button type="button" className="menu-link-btn" onClick={onBack}>
-          Back
-        </button>
-      </div>
+    <ModalShell
+      eyebrow="VEHICLE GARAGE"
+      title="Select & Customize"
+      ariaLabel="DelhiVerse Garage"
+      onBack={onBack}
+      className="garage-panel"
+    >
 
       <div className="garage-tabs">
         {VEHICLE_ORDER.map((kind) => {
@@ -119,6 +119,12 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
                 <div style={{ width: `${handlingPct}%` }} />
               </div>
             </div>
+            <div className="garage-stat-row">
+              <span>Cornering Grip</span>
+              <div className="garage-bar">
+                <div style={{ width: `${gripPct}%` }} />
+              </div>
+            </div>
           </div>
 
           <div className="garage-colors">
@@ -151,12 +157,11 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="menu-footer-actions">
-        <button type="button" className="menu-secondary-btn garage-cancel-btn" onClick={onBack}>
+        <GameButton variant="secondary" onClick={onBack}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className="hud-button"
+        </GameButton>
+        <GameButton
+          variant="primary"
           disabled={!unlocked}
           onClick={() => {
             if (screen === 'playing') {
@@ -167,8 +172,8 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
           }}
         >
           {screen === 'playing' ? `Drive ${spec.label}` : 'Confirm Starter Vehicle'}
-        </button>
+        </GameButton>
       </div>
-    </div>
+    </ModalShell>
   );
 }

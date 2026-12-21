@@ -1,0 +1,38 @@
+:root {
+  /* Surfaces */
+  --dv-bg-deep: #0d0c0b;
+  --dv-surface-rail: rgba(13, 12, 11, 0.88);
+  --dv-surface-panel: rgba(18, 16, 15, 0.82);
+  --dv-surface-elevated: rgba(28, 24, 21, 0.92);
+  --dv-surface-hover: rgba(234, 179, 100, 0.14);
+
+  /* Delhi Sandstone Amber + Yamuna Teal Accents */
+  --dv-amber: #eab364;
+  --dv-amber-bright: #fbbf24;
+  --dv-amber-deep: #d97706;
+  --dv-teal: #2dd4bf;
+  --dv-teal-muted: rgba(45, 212, 191, 0.22);
+  --dv-green: #4ade80;
+  --dv-red: #ef4444;
+
+  /* Text & Borders */
+  --dv-text-primary: #f5f1ea;
+  --dv-text-secondary: #cdc5b8;
+  --dv-text-muted: #968e82;
+  --dv-border-subtle: rgba(234, 179, 100, 0.22);
+  --dv-border-strong: rgba(251, 191, 36, 0.55);
+
+  /* Radii & Shadows */
+  --dv-radius-sm: 4px;
+  --dv-radius-md: 6px;
+  --dv-radius-lg: 10px;
+  --dv-shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.48);
+
+  /* Z-index layers */
+  --dv-z-canvas: 0;
+  --dv-z-hud: 10;
+  --dv-z-touch: 15;
+  --dv-z-touch-controls: 20;
+  --dv-z-menu: 30;
+  --dv-z-loading: 45;
+}

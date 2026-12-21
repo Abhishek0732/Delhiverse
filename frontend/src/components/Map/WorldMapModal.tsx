@@ -1,0 +1,277 @@
+import { useEffect, useRef, useState } from 'react';
+import { CENTRAL_DELHI_MISSIONS } from '../../game/missions/missionDefs';
+import { worldRuntime } from '../../game/systems/worldRuntime';
+import { findRoadRoute } from '../../game/world/roadGraph';
+import {
+  BUS_STOP_SHELTERS,
+  INDIA_GATE_ROUNDABOUT,
+  ROAD_SEGMENTS,
+  WORLD_BOUNDS
+} from '../../game/world/worldData';
+import { useGameStore } from '../../stores/gameStore';
+import { GameButton } from '../ui/GameButton';
+import { ModalShell } from '../ui/ModalShell';
+
+const CANVAS_W = 760;
+const CANVAS_H = 440;
+const { minX: MIN_X, maxX: MAX_X, minZ: MIN_Z, maxZ: MAX_Z } = WORLD_BOUNDS;
+
+const LANDMARKS: Array<{ label: string; x: number; z: number; color: string }> = [
+  { label: 'India Gate', x: 0, z: -95, color: '#eab364' },
+  { label: 'Red Fort', x: 0, z: -310, color: '#f87171' },
+  { label: 'Chandni Chowk', x: -84, z: -256, color: '#fbbf24' },
+  { label: 'Delhi Mall', x: -165, z: 65, color: '#f472b6' },
+  { label: 'Delhi Metro', x: 118, z: -15, color: '#38bdf8' },
+  { label: 'Yamuna Bridge', x: 196, z: -15, color: '#2dd4bf' },
+  { label: 'Noida Sec 18', x: 268, z: -15, color: '#a78bfa' },
+  { label: 'Raisina Hill', x: 0, z: 184, color: '#d6a97a' }
+];
+
+function worldToMap(wx: number, wz: number): [number, number] {
+  return [
+    ((wx - MIN_X) / (MAX_X - MIN_X)) * CANVAS_W,
+    ((wz - MIN_Z) / (MAX_Z - MIN_Z)) * CANVAS_H
+  ];
+}
+
+function mapToWorld(cx: number, cy: number): [number, number] {
+  return [
+    MIN_X + (cx / CANVAS_W) * (MAX_X - MIN_X),
+    MIN_Z + (cy / CANVAS_H) * (MAX_Z - MIN_Z)
+  ];
+}
+
+export function WorldMapModal({ onBack }: { onBack: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const screen = useGameStore((s) => s.screen);
+  const activeMission = useGameStore((s) => s.activeMission);
+  const customWaypoint = useGameStore((s) => s.customWaypoint);
+  const setCustomWaypoint = useGameStore((s) => s.setCustomWaypoint);
+  const startMission = useGameStore((s) => s.startMission);
+  const startNewGame = useGameStore((s) => s.startNewGame);
+
+  const [selectedMissionId, setSelectedMissionId] = useState<string | null>(
+    activeMission?.id ?? null
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+
+    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillStyle = '#111010';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    const scaleX = CANVAS_W / (MAX_X - MIN_X);
+    const scaleZ = CANVAS_H / (MAX_Z - MIN_Z);
+
+    // Subtle coordinate grid
+    ctx.strokeStyle = 'rgba(234, 179, 100, 0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < CANVAS_W; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, CANVAS_H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < CANVAS_H; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(CANVAS_W, y);
+      ctx.stroke();
+    }
+
+    // Yamuna River
+    const [ryx, ryz] = worldToMap(166, MIN_Z);
+    ctx.fillStyle = '#1b3f4e';
+    ctx.fillRect(ryx, ryz, 60 * scaleX, (MAX_Z - MIN_Z) * scaleZ);
+
+    // Roads
+    ctx.fillStyle = '#3a3f4a';
+    for (const road of ROAD_SEGMENTS) {
+      const [rx, rz] = worldToMap(road.x - road.width / 2, road.z - road.length / 2);
+      ctx.fillRect(rx, rz, road.width * scaleX, road.length * scaleZ);
+    }
+
+    // India Gate Roundabout
+    const [igx, igz] = worldToMap(INDIA_GATE_ROUNDABOUT.x, INDIA_GATE_ROUNDABOUT.z);
+    ctx.beginPath();
+    ctx.ellipse(
+      igx,
+      igz,
+      INDIA_GATE_ROUNDABOUT.outerRadius * scaleX,
+      INDIA_GATE_ROUNDABOUT.outerRadius * scaleZ,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    // Bus Stop Shelters
+    ctx.fillStyle = '#dc2626';
+    for (const stop of BUS_STOP_SHELTERS) {
+      const [sx, sz] = worldToMap(stop.pos[0], stop.pos[2]);
+      ctx.fillRect(sx - 2.5, sz - 2.5, 5, 5);
+    }
+
+    // Landmarks + Labels
+    ctx.font = '600 11px system-ui, sans-serif';
+    for (const lm of LANDMARKS) {
+      const [lx, lz] = worldToMap(lm.x, lm.z);
+      ctx.fillStyle = lm.color;
+      ctx.beginPath();
+      ctx.arc(lx, lz, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(245, 241, 234, 0.88)';
+      ctx.fillText(lm.label, lx + 7, lz + 4);
+    }
+
+    // Mission Start Markers
+    for (const m of CENTRAL_DELHI_MISSIONS) {
+      const [mx, mz] = worldToMap(m.startPos[0], m.startPos[2]);
+      const isSelected = m.id === selectedMissionId || m.id === activeMission?.id;
+      ctx.fillStyle = isSelected ? '#fbbf24' : 'rgba(251, 191, 36, 0.55)';
+      ctx.beginPath();
+      ctx.arc(mx, mz, isSelected ? 6 : 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Route guidance to custom waypoint or active mission
+    const routeTarget = customWaypoint
+      ? customWaypoint.pos
+      : activeMission
+        ? activeMission.targetPos
+        : null;
+    if (routeTarget) {
+      const route = findRoadRoute(
+        worldRuntime.player.x,
+        worldRuntime.player.z,
+        routeTarget[0],
+        routeTarget[2]
+      );
+      if (route.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        route.forEach(([rx, rz], idx) => {
+          const [cx, cy] = worldToMap(rx, rz);
+          if (idx === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+      const [tx, tz] = worldToMap(routeTarget[0], routeTarget[2]);
+      ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#fbbf24';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tx, tz, 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Player Marker
+    const [px, py] = worldToMap(worldRuntime.player.x, worldRuntime.player.z);
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0d0c0b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }, [activeMission, customWaypoint, selectedMissionId]);
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
+    const cy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
+    const [wx, wz] = mapToWorld(cx, cy);
+    setCustomWaypoint({
+      label: `Waypoint (${Math.round(wx)}, ${Math.round(wz)})`,
+      pos: [wx, 0, wz]
+    });
+  };
+
+  const selectedMission = CENTRAL_DELHI_MISSIONS.find((m) => m.id === selectedMissionId);
+
+  return (
+    <ModalShell
+      eyebrow="DELHI NCR NAVIGATION"
+      title="World Map"
+      ariaLabel="DelhiVerse World Map"
+      onBack={onBack}
+      className="dv-map-modal"
+    >
+      <div className="dv-map-layout">
+        <div className="dv-map-canvas-wrap">
+          <canvas
+            ref={canvasRef}
+            width={CANVAS_W}
+            height={CANVAS_H}
+            onClick={handleCanvasClick}
+            className="dv-map-canvas"
+          />
+          <div className="dv-map-legend">
+            <span><i style={{ background: '#4ade80' }} /> Player</span>
+            <span><i style={{ background: '#fbbf24' }} /> Mission</span>
+            <span><i style={{ background: '#2dd4bf' }} /> Custom Waypoint (Click map to place)</span>
+            <span><i style={{ background: '#dc2626' }} /> Bus Stop</span>
+          </div>
+        </div>
+
+        <div className="dv-map-sidebar">
+          <div className="hud-eyebrow">ACTIVE NAVIGATION</div>
+          <p className="menu-body-copy" style={{ margin: '6px 0 12px' }}>
+            {customWaypoint
+              ? `Routing to ${customWaypoint.label}`
+              : activeMission
+                ? `Active Mission: ${activeMission.targetLabel}`
+                : 'Click anywhere on the map to drop a navigation waypoint.'}
+          </p>
+          {customWaypoint && (
+            <GameButton variant="ghost" onClick={() => setCustomWaypoint(null)}>
+              Clear Waypoint
+            </GameButton>
+          )}
+
+          <div className="hud-eyebrow" style={{ marginTop: 16 }}>
+            QUICK MISSION JUMP
+          </div>
+          <div className="dv-map-mission-list">
+            {CENTRAL_DELHI_MISSIONS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`dv-map-mission-item ${selectedMissionId === m.id ? 'active' : ''}`}
+                onClick={() => setSelectedMissionId(m.id)}
+              >
+                <span>{m.title}</span>
+                <small>₹{m.rewardRupees}</small>
+              </button>
+            ))}
+          </div>
+
+          {selectedMission && (
+            <div className="dv-map-selected-card">
+              <strong>{selectedMission.title}</strong>
+              <p>{selectedMission.description}</p>
+              <GameButton
+                variant="primary"
+                onClick={() => {
+                  if (screen !== 'playing') {
+                    startNewGame();
+                  }
+                  startMission(selectedMission);
+                }}
+              >
+                {screen === 'playing' ? 'Start Mission' : 'Launch & Start'}
+              </GameButton>
+            </div>
+          )}
+        </div>
+      </div>
+    </ModalShell>
+  );
+}

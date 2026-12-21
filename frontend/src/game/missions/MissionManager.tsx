@@ -18,6 +18,7 @@ export function MissionManager() {
 
   const screen = useGameStore((s) => s.screen);
   const sessionId = useGameStore((s) => s.sessionId);
+  const skipAutoMission = useGameStore((s) => s.skipAutoMission);
   const mode = useGameStore((s) => s.mode);
   const activeMission = useGameStore((s) => s.activeMission);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
@@ -28,15 +29,17 @@ export function MissionManager() {
   const failActiveMission = useGameStore((s) => s.failActiveMission);
   const setInteractionPrompt = useGameStore((s) => s.setInteractionPrompt);
 
-  // Auto-start first mission when a New Game session begins
+  // Auto-start first mission when a New Game session begins (unless Explore Delhi was chosen)
   const lastStartedSessionRef = useRef(0);
   useEffect(() => {
     if (screen !== 'playing') return;
-    if (lastStartedSessionRef.current !== sessionId && !activeMission) {
+    if (lastStartedSessionRef.current !== sessionId) {
       lastStartedSessionRef.current = sessionId;
-      startMission(selectNextMission(completedMissionIds));
+      if (!skipAutoMission && !activeMission) {
+        startMission(selectNextMission(completedMissionIds));
+      }
     }
-  }, [screen, sessionId, activeMission, completedMissionIds, startMission]);
+  }, [screen, sessionId, skipAutoMission, activeMission, completedMissionIds, startMission]);
 
   useFrame(({ clock }) => {
     if (screen !== 'playing' || !activeMission || isPaused) return;

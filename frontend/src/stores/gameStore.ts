@@ -27,9 +27,22 @@ import { worldRuntime } from '../game/systems/worldRuntime';
 import { VEHICLE_ORDER, VEHICLE_SPECS, type VehicleKind } from '../game/vehicles/vehicleCatalog';
 
 export type GameScreen = 'main-menu' | 'playing';
-export type MenuSubpanel = 'none' | 'settings' | 'controls' | 'about' | 'garage' | 'missions';
+export type MenuSubpanel =
+  | 'none'
+  | 'settings'
+  | 'controls'
+  | 'about'
+  | 'garage'
+  | 'missions'
+  | 'map'
+  | 'statistics';
 export type VehicleCameraMode = 'third-person' | 'first-person';
 export type MissionStatus = 'idle' | 'active' | 'completed' | 'failed' | 'cancelled';
+
+export interface CustomWaypoint {
+  label: string;
+  pos: [number, number, number];
+}
 
 export type DistrictId =
   | 'india-gate'
@@ -70,6 +83,10 @@ interface GameState {
   sessionId: number;
   hasSave: boolean;
   lastSavedAt: string | null;
+  isLoadingTransition: boolean;
+  loadingLocationLabel: string;
+  skipAutoMission: boolean;
+  customWaypoint: CustomWaypoint | null;
   settings: GameSettings;
   isPaused: boolean;
   pausedAtMs: number | null;
@@ -104,6 +121,9 @@ interface GameState {
   missionBestTimes: Record<string, number>;
   missionBanner: string | null;
   startNewGame: () => void;
+  exploreDelhi: () => void;
+  clearLoadingTransition: () => void;
+  setCustomWaypoint: (waypoint: CustomWaypoint | null) => void;
   continueSavedGame: () => Promise<boolean>;
   saveCurrentGame: (silent?: boolean) => Promise<boolean>;
   exportCurrentSaveJson: () => string;
@@ -216,6 +236,10 @@ function applySavedDataToStore(
     sessionId: state.sessionId + 1,
     hasSave: true,
     lastSavedAt: data.savedAt,
+    isLoadingTransition: true,
+    loadingLocationLabel: district.label,
+    skipAutoMission: true,
+    customWaypoint: null,
     isPaused: false,
     pausedAtMs: null,
     mode: 'on-foot',
@@ -246,6 +270,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   sessionId: 1,
   hasSave: hasSavedGame(),
   lastSavedAt: null,
+  isLoadingTransition: false,
+  loadingLocationLabel: 'Kartavya Path — Central Delhi',
+  skipAutoMission: false,
+  customWaypoint: null,
   settings: loadSettings(),
   isPaused: false,
   pausedAtMs: null,
@@ -286,6 +314,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       screen: 'playing',
       menuSubpanel: 'none',
       sessionId: state.sessionId + 1,
+      isLoadingTransition: true,
+      loadingLocationLabel: 'Kartavya Path — Central Delhi',
+      skipAutoMission: false,
+      customWaypoint: null,
       isPaused: false,
       pausedAtMs: null,
       mode: 'on-foot',
@@ -309,6 +341,36 @@ export const useGameStore = create<GameState>((set, get) => ({
       missionBanner: null
     }));
   },
+  exploreDelhi: () => {
+    resetRuntimeWorld();
+    set((state) => ({
+      screen: 'playing',
+      menuSubpanel: 'none',
+      sessionId: state.sessionId + 1,
+      isLoadingTransition: true,
+      loadingLocationLabel: 'India Gate & Kartavya Path — Free Roam',
+      skipAutoMission: true,
+      customWaypoint: null,
+      isPaused: false,
+      pausedAtMs: null,
+      mode: 'on-foot',
+      activeVehicleLabel: 'Delhi Cruiser',
+      timeOfDay: 'golden',
+      weather: 'clear',
+      currentDistrict: 'kartavya-path',
+      districtLabel: 'Kartavya Path — Central Delhi',
+      interactionPrompt: null,
+      isSprinting: false,
+      speedKmh: 0,
+      handbrakeActive: false,
+      isHonking: false,
+      activeMission: null,
+      missionStatus: 'idle',
+      missionBanner: 'Free Exploration Mode — Tap/Press M anytime for Missions'
+    }));
+  },
+  clearLoadingTransition: () => set({ isLoadingTransition: false }),
+  setCustomWaypoint: (customWaypoint) => set({ customWaypoint }),
   continueSavedGame: async () => {
     const saved = await loadGameFromSlot();
     if (!saved) {

@@ -21,6 +21,7 @@ function worldToCanvas(wx: number, wz: number): [number, number] {
 export function Minimap() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeMission = useGameStore((s) => s.activeMission);
+  const customWaypoint = useGameStore((s) => s.customWaypoint);
 
   useEffect(() => {
     let rafId = 0;
@@ -105,17 +106,22 @@ export function Minimap() {
         ctx.fillStyle = '#c9976c';
         ctx.fillRect(secX, secZ, 170 * scaleX, 28 * scaleZ);
 
-        // Road-graph route guidance to active mission
-        if (activeMission) {
+        // Road-graph route guidance to custom waypoint or active mission
+        const routeGoal = customWaypoint
+          ? customWaypoint.pos
+          : activeMission
+            ? activeMission.targetPos
+            : null;
+        if (routeGoal) {
           const route = findRoadRoute(
             worldRuntime.player.x,
             worldRuntime.player.z,
-            activeMission.targetPos[0],
-            activeMission.targetPos[2]
+            routeGoal[0],
+            routeGoal[2]
           );
           if (route.length >= 2) {
             ctx.save();
-            ctx.strokeStyle = '#38bdf8';
+            ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#38bdf8';
             ctx.lineWidth = 2;
             ctx.setLineDash([4, 3]);
             ctx.beginPath();
@@ -145,7 +151,15 @@ export function Minimap() {
           }
         }
 
-        // Active mission destination beacon
+        // Active mission & custom waypoint beacons
+        if (customWaypoint) {
+          const [wx, wz] = worldToCanvas(customWaypoint.pos[0], customWaypoint.pos[2]);
+          ctx.strokeStyle = '#2dd4bf';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(wx, wz, 5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         if (activeMission) {
           const [mx, mz] = worldToCanvas(
             activeMission.targetPos[0],
@@ -183,7 +197,7 @@ export function Minimap() {
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [activeMission]);
+  }, [activeMission, customWaypoint]);
 
   return (
     <div className="hud-minimap-frame">
