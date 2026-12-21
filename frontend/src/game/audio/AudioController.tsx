@@ -4,8 +4,8 @@ import { worldRuntime } from '../systems/worldRuntime';
 import { audioManager } from './AudioManager';
 
 /**
- * Bridges Zustand game state and user pointer gestures to DelhiAudioManager.
- * Keyboard hotkeys (U, N, H) are routed centrally via InputManager.
+ * Bridges Zustand game state and user pointer gestures to DelhiAudioManager SFX/ambience.
+ * Keyboard hotkeys (U, H) are routed centrally via InputManager.
  */
 export function AudioController() {
   const screen = useGameStore((s) => s.screen);
@@ -13,32 +13,26 @@ export function AudioController() {
   const isPaused = useGameStore((s) => s.isPaused);
   const isMuted = useGameStore((s) => s.isMuted);
   const masterVolume = useGameStore((s) => s.settings.masterVolume);
-  const musicVolume = useGameStore((s) => s.settings.musicVolume);
   const sfxVolume = useGameStore((s) => s.settings.sfxVolume);
   const weather = useGameStore((s) => s.weather);
   const weatherEffects = useGameStore((s) => s.settings.weatherEffects);
-  const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const completedCount = useGameStore((s) => s.completedMissionIds.length);
   const prevCompletedRef = useRef(completedCount);
   const effectivePaused = screen !== 'playing' || isPaused;
 
   useEffect(() => {
-    audioManager.setAutoplayListener((blocked) => {
-      useGameStore.getState().setAudioBlocked(blocked);
-    });
     const unlock = () => audioManager.unlock();
 
     window.addEventListener('pointerdown', unlock, { passive: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
-      audioManager.setAutoplayListener(null);
       worldRuntime.hornActive = false;
       audioManager.stopHorn();
     };
   }, []);
 
   useEffect(() => {
-    audioManager.setMusicMode(mode === 'driving' ? 'car' : 'ambient');
+    audioManager.setVehicleActive(mode === 'driving');
     if (mode !== 'driving') {
       worldRuntime.hornActive = false;
       audioManager.stopHorn();
@@ -68,20 +62,12 @@ export function AudioController() {
   }, [masterVolume]);
 
   useEffect(() => {
-    audioManager.setMusicVolume(musicVolume);
-  }, [musicVolume]);
-
-  useEffect(() => {
     audioManager.setSfxVolume(sfxVolume);
   }, [sfxVolume]);
 
   useEffect(() => {
     audioManager.setWeather(weather, weatherEffects);
   }, [weather, weatherEffects]);
-
-  useEffect(() => {
-    audioManager.setTrackIndex(radioTrackIndex);
-  }, [radioTrackIndex]);
 
   useEffect(() => {
     if (completedCount > prevCompletedRef.current) {

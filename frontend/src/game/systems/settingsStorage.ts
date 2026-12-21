@@ -12,7 +12,6 @@ export type { TouchControlsMode };
 
 export const GameSettingsSchema = z.object({
   masterVolume: z.number().min(0).max(1),
-  musicVolume: z.number().min(0).max(1),
   sfxVolume: z.number().min(0).max(1).default(0.8),
   mouseSensitivity: z.number().min(0.4).max(2.0),
   cameraSensitivity: z.number().min(0.4).max(2.0),
@@ -29,7 +28,6 @@ export type GameSettings = z.infer<typeof GameSettingsSchema>;
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   masterVolume: 0.75,
-  musicVolume: 0.85,
   sfxVolume: 0.8,
   mouseSensitivity: 1.0,
   cameraSensitivity: 1.0,

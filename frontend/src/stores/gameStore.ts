@@ -104,8 +104,6 @@ interface GameState {
   fps: number;
   isSprinting: boolean;
   isMuted: boolean;
-  isAudioBlocked: boolean;
-  radioTrackIndex: number;
   speedKmh: number;
   vehicleGear: string;
   vehicleRpm: number;
@@ -155,8 +153,6 @@ interface GameState {
   setFps: (fps: number) => void;
   setSprinting: (sprinting: boolean) => void;
   toggleMuted: () => void;
-  setAudioBlocked: (blocked: boolean) => void;
-  nextRadioTrack: () => void;
   setHonking: (honking: boolean) => void;
   setVehicleTelemetry: (
     speedKmh: number,
@@ -218,8 +214,7 @@ function buildSaveInputFromStore(state: GameState): SaveSlotInput {
     missionBestTimes: state.missionBestTimes,
     timeOfDay: state.timeOfDay,
     weather: state.weather,
-    isMuted: state.isMuted,
-    radioTrackIndex: state.radioTrackIndex
+    isMuted: state.isMuted
   };
 }
 
@@ -271,7 +266,6 @@ function applySavedDataToStore(
     completedMissionIds: data.completedMissionIds,
     missionBestTimes: data.missionBestTimes,
     isMuted: data.isMuted,
-    radioTrackIndex: data.radioTrackIndex,
     activeMission: null,
     missionStatus: 'idle',
     missionBanner: 'Saved progress restored'
@@ -305,8 +299,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   fps: 60,
   isSprinting: false,
   isMuted: false,
-  isAudioBlocked: false,
-  radioTrackIndex: 0,
   speedKmh: 0,
   vehicleGear: 'N',
   vehicleRpm: 14,
@@ -438,8 +430,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       missionBestTimes: parsed.missionBestTimes,
       timeOfDay: parsed.timeOfDay,
       weather: parsed.weather,
-      isMuted: parsed.isMuted,
-      radioTrackIndex: parsed.radioTrackIndex
+      isMuted: parsed.isMuted
     });
     applySavedDataToStore(parsed, set);
     set({ missionBanner: 'Save backup imported and restored.' });
@@ -664,8 +655,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   setFps: (fps) => set({ fps }),
   setSprinting: (isSprinting) => set({ isSprinting }),
   toggleMuted: () => set((state) => ({ isMuted: !state.isMuted })),
-  setAudioBlocked: (isAudioBlocked) => set({ isAudioBlocked }),
-  nextRadioTrack: () => set((state) => ({ radioTrackIndex: (state.radioTrackIndex + 1) % 3 })),
   setHonking: (isHonking) => set({ isHonking }),
   setVehicleTelemetry: (speedKmh, handbrakeActive, vehicleGear = 'N', vehicleRpm = 14) =>
     set({ speedKmh, handbrakeActive, vehicleGear, vehicleRpm }),

@@ -1,9 +1,10 @@
 import type { WeatherMode } from '../../stores/gameStore';
 import type { WeatherQuality } from '../systems/settingsStorage';
 import type { VehicleKind } from '../vehicles/vehicleCatalog';
-import { AMBIENT_CITY_TRACK, CAR_RADIO_TRACKS, midiToFreq } from './musicTracks';
 
-export type MusicMode = 'ambient' | 'car';
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
 
 interface HornProfile {
   freqs: number[];
@@ -35,8 +36,8 @@ const ENGINE_PROFILES: Record<VehicleKind, EngineProfile> = {
 };
 
 /**
- * Manages bundled CC-BY 4.0 MP3 music playback, Web Audio SFX bus (horns, engines,
- * chimes), weather rain ambience, and controlled city/traffic ambience.
+ * Manages Web Audio SFX bus (horns, engines, tires, footsteps, chimes),
+ * weather rain ambience, and controlled city/traffic ambience.
  */
 class DelhiAudioManager {
   private ctx: AudioContext | null = null;
@@ -44,19 +45,13 @@ class DelhiAudioManager {
   private sfxGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
-  private musicEl: HTMLAudioElement | null = null;
-  private currentUrl = '';
-  private mp3Failed = false;
-
   private isMuted = false;
   private isPaused = true;
   private masterVolume = 0.75;
-  private musicVolume = 0.85;
   private sfxVolume = 0.8;
-  private musicMode: MusicMode = 'ambient';
+  private inVehicle = false;
   private weather: WeatherMode = 'clear';
   private weatherEffects: WeatherQuality = 'full';
-  private trackIndex = 0;
 
   private activeHornOscs: OscillatorNode[] = [];
   private activeHornGain: GainNode | null = null;
@@ -78,14 +73,7 @@ class DelhiAudioManager {
   private trafficAmbGain: GainNode | null = null;
   private distantHornTimer: number | null = null;
 
-  private fallbackTimer: number | null = null;
-  private fallbackStep = 0;
   private lastCollisionMs = 0;
-  private onAutoplayStateChange: ((blocked: boolean) => void) | null = null;
-
-  setAutoplayListener(cb: ((blocked: boolean) => void) | null): void {
-    this.onAutoplayStateChange = cb;
-  }
 
   unlock(): void {
     if (typeof window === 'undefined') return;
@@ -112,16 +100,6 @@ class DelhiAudioManager {
       void this.ctx.resume();
     }
 
-    if (!this.musicEl && typeof Audio !== 'undefined') {
-      this.musicEl = new Audio();
-      this.musicEl.loop = true;
-      this.musicEl.preload = 'metadata';
-      this.musicEl.addEventListener('error', () => {
-        this.mp3Failed = true;
-        this.ensureFallbackSynth();
-      });
-    }
-
     this.syncPlayback();
   }
 
@@ -136,11 +114,6 @@ class DelhiAudioManager {
 
   setMasterVolume(volume: number): void {
     this.masterVolume = Math.min(1, Math.max(0, volume));
-    this.syncPlayback();
-  }
-
-  setMusicVolume(volume: number): void {
-    this.musicVolume = Math.min(1, Math.max(0, volume));
     this.syncPlayback();
   }
 
@@ -169,25 +142,14 @@ class DelhiAudioManager {
     this.syncPlayback();
   }
 
-  setMusicMode(mode: MusicMode): void {
-    if (this.musicMode === mode) return;
-    this.musicMode = mode;
-    if (mode === 'car') {
+  setVehicleActive(active: boolean): void {
+    if (this.inVehicle === active) return;
+    this.inVehicle = active;
+    if (active) {
       this.playIgnitionChime();
     } else {
       this.stopHorn();
       this.stopEngine();
-    }
-    this.syncPlayback();
-  }
-
-  setTrackIndex(index: number): void {
-    const next =
-      ((index % CAR_RADIO_TRACKS.length) + CAR_RADIO_TRACKS.length) % CAR_RADIO_TRACKS.length;
-    if (next === this.trackIndex && this.musicMode === 'car') return;
-    this.trackIndex = next;
-    if (this.musicMode === 'car') {
-      this.syncPlayback(true);
     }
   }
 
@@ -249,7 +211,7 @@ class DelhiAudioManager {
       this.ctx.state !== 'running' ||
       this.isMuted ||
       this.isPaused ||
-      this.musicMode !== 'car'
+      !this.inVehicle
     ) {
       this.stopEngine();
       return;
@@ -613,7 +575,7 @@ class DelhiAudioManager {
     }
   }
 
-  private syncPlayback(forceRestart = false): void {
+  private syncPlayback(): void {
     if (this.ctx && this.masterGain) {
       const target = this.isMuted || this.isPaused ? 0 : this.masterVolume;
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.06);
@@ -623,82 +585,6 @@ class DelhiAudioManager {
     }
 
     this.syncAmbience();
-
-    if (!this.musicEl) return;
-
-    const shouldPlay =
-      !this.isMuted && !this.isPaused && this.masterVolume > 0 && this.musicVolume > 0;
-    if (!shouldPlay) {
-      this.musicEl.pause();
-      return;
-    }
-
-    const desiredUrl =
-      this.musicMode === 'car'
-        ? CAR_RADIO_TRACKS[this.trackIndex].audioUrl
-        : AMBIENT_CITY_TRACK.audioUrl;
-    const baseVol = this.musicMode === 'car' ? 0.85 : 0.22;
-    const desiredVol = Math.min(1, Math.max(0, baseVol * this.masterVolume * this.musicVolume));
-
-    this.musicEl.volume = desiredVol;
-    if (forceRestart || this.currentUrl !== desiredUrl) {
-      this.currentUrl = desiredUrl;
-      this.musicEl.src = desiredUrl;
-      this.musicEl.currentTime = 0;
-    }
-
-    void this.musicEl
-      .play()
-      .then(() => {
-        this.onAutoplayStateChange?.(false);
-      })
-      .catch(() => {
-        this.onAutoplayStateChange?.(true);
-      });
-  }
-
-  private ensureFallbackSynth(): void {
-    if (this.fallbackTimer !== null) return;
-    const tick = () => {
-      if (
-        this.mp3Failed &&
-        this.ctx &&
-        this.masterGain &&
-        this.ctx.state === 'running' &&
-        !this.isMuted &&
-        !this.isPaused &&
-        this.musicMode === 'car'
-      ) {
-        const track = CAR_RADIO_TRACKS[this.trackIndex];
-        const step = this.fallbackStep % 32;
-        const bass = track.bassSteps[step];
-        const lead = track.leadSteps[step];
-        const now = this.ctx.currentTime;
-        if (bass !== null) {
-          this.playTone(
-            midiToFreq(bass),
-            now,
-            0.25,
-            'sawtooth',
-            0.14 * this.musicVolume,
-            this.masterGain
-          );
-        }
-        if (lead !== null) {
-          this.playTone(
-            midiToFreq(lead),
-            now,
-            0.25,
-            'triangle',
-            0.16 * this.musicVolume,
-            this.masterGain
-          );
-        }
-        this.fallbackStep = (step + 1) % 32;
-      }
-      this.fallbackTimer = window.setTimeout(tick, 140);
-    };
-    this.fallbackTimer = window.setTimeout(tick, 140);
   }
 
   playCollision(intensity: number): void {

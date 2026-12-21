@@ -26,8 +26,7 @@ const SAMPLE_INPUT = {
   missionBestTimes: { 'ig-sunrise': 18.4 },
   timeOfDay: 'dusk' as const,
   weather: 'rain' as const,
-  isMuted: false,
-  radioTrackIndex: 1
+  isMuted: false
 };
 
 describe('saveStorage', () => {

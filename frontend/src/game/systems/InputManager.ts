@@ -16,7 +16,6 @@ export interface HotkeyHandlers {
   onCycleTime?: () => void;
   onCycleWeather?: () => void;
   onStartMission?: () => void;
-  onNextRadio?: () => void;
   onToggleMute?: () => void;
   onToggleCameraMode?: () => void;
   onToggleGarage?: () => void;
@@ -329,7 +328,6 @@ export class InputManager {
       if (e.code === 'KeyT') this.hotkeys.onCycleTime?.();
       if (e.code === 'KeyV') this.hotkeys.onCycleWeather?.();
       if (e.code === 'KeyM') this.hotkeys.onStartMission?.();
-      if (e.code === 'KeyN') this.hotkeys.onNextRadio?.();
       if (e.code === 'KeyU') this.hotkeys.onToggleMute?.();
       if (e.code === 'KeyC') this.hotkeys.onToggleCameraMode?.();
       if (e.code === 'KeyG') this.hotkeys.onToggleGarage?.();

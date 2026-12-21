@@ -35,7 +35,7 @@ function TouchControlsLegend() {
         <span><strong>Left Joystick / ◀ ▶</strong></span><span>Walk or steer vehicle</span>
         <span><strong>Drag Screen / Pinch</strong></span><span>Orbit camera &amp; zoom</span>
         <span><strong>Gas / Brake / Park</strong></span><span>Accelerate, reverse &amp; handbrake</span>
-        <span><strong>Enter / Exit / FM</strong></span><span>Board/leave vehicle &amp; switch Car FM</span>
+        <span><strong>Enter / Exit</strong></span><span>Board or leave vehicle</span>
       </div>
     </div>
   );
@@ -61,21 +61,6 @@ function SettingsPanel({ onBack }: { onBack: () => void }) {
             step={0.05}
             value={settings.masterVolume}
             onChange={(e) => updateSettings({ masterVolume: Number(e.target.value) })}
-          />
-        </label>
-
-        <label className="setting-row">
-          <div className="setting-label">
-            <span>Music Volume</span>
-            <strong>{Math.round(settings.musicVolume * 100)}%</strong>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={settings.musicVolume}
-            onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
           />
         </label>
 
@@ -286,7 +271,6 @@ function ControlsPanel({ onBack }: { onBack: () => void }) {
             <span><KeybindBadge keys="H" /></span><span>Horn</span>
             <span><KeybindBadge keys="C" /></span><span>1st / 3rd person camera</span>
             <span><KeybindBadge keys="R" /></span><span>Reset vehicle</span>
-            <span><KeybindBadge keys="N" /></span><span>Next Car FM song</span>
             <span><KeybindBadge keys="E" /></span><span>Exit vehicle</span>
           </div>
         </div>
@@ -335,10 +319,6 @@ function AboutPanel({ onBack }: { onBack: () => void }) {
         <div>
           <strong>Driveable Vehicles:</strong> Delhi Cruiser, City Sedan, Auto-Rickshaw, and DTC
           City Bus — parked or live in traffic.
-        </div>
-        <div>
-          <strong>Audio Attribution:</strong> <em>Naraina</em>, <em>Jalandhar</em>, and{' '}
-          <em>Dhaka</em> by Kevin MacLeod (incompetech.com), CC-BY 4.0.
         </div>
       </div>
 

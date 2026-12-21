@@ -284,35 +284,6 @@ input:focus-visible,
   gap: 8px;
 }
 
-.hud-radio-card {
-  min-width: 215px;
-  text-align: right;
-  pointer-events: auto;
-}
-
-.hud-radio-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #fef3c7;
-  margin-top: 3px;
-}
-
-.hud-radio-next {
-  margin-top: 6px;
-  background: rgba(217, 119, 6, 0.85);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.hud-radio-next:hover {
-  background: #b45309;
-}
-
 .hud-pause-backdrop {
   position: fixed;
   inset: 0;

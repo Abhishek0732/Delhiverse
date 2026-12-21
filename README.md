@@ -8,7 +8,7 @@ Browser-based 3D open-world exploration and driving game set in Delhi NCR, playa
 - **4 Drivable Vehicles & Garage:** Cruiser, Sedan, Auto-Rickshaw, and DTC Bus with distinct handling profiles, automatic gear indicator (`P/R/N/1-5`), brake/turn lights, horn, 1st/3rd-person camera toggle, and an interactive 3D Garage with paint customization and XP unlocks.
 - **Missions & Local Progression:** 8 data-driven Central Delhi missions (`landmark-visit`, `passenger-drop`, `city-delivery`, `checkpoint-drive`, `free-exploration`) with ₹ Rupee & XP rewards, best completion times, and district discovery bonuses.
 - **AI Traffic & Pedestrians:** Signal-obeying traffic and zebra-crossing pedestrians with density presets (`Low` / `Medium` / `High`).
-- **Atmosphere, Weather & Audio:** Smooth Golden Hour / Dusk / Night transitions, Clear / Haze / Rain weather with wet-road shading, Car FM radio, Web Audio engine/horn/city ambience, and separate Master / Music / Effects volume controls.
+- **Atmosphere, Weather & Audio:** Smooth Golden Hour / Dusk / Night transitions, Clear / Haze / Rain weather with wet-road shading, Web Audio engine/horn/city ambience, and separate Master / Effects volume controls.
 - **Cross-Platform Touch Controls:** Auto-detected multi-touch controls (analog virtual joystick on foot, steering/pedals when driving, drag-to-look, pinch-to-zoom, quick action bar) plus safe-area insets and portrait orientation hints.
 - **Local Save System:** Versioned `IndexedDB` + `LocalStorage` persistence for progress & settings, `Continue Saved Game`, confirmed `New Game` reset, and downloadable `.json` backup export/import.
 
@@ -63,8 +63,7 @@ npm run dev
 | `T` | Cycle Golden Hour / Dusk / Night |
 | `V` | Cycle Clear / Haze / Rain weather |
 | `M` | Start next Central Delhi mission |
-| `N` | Switch Car FM song (when driving) |
-| `U` | Mute / unmute music & audio |
+| `U` | Mute / unmute sound effects |
 | `Mouse / Wheel` | Orbit camera & zoom |
 | `F3` | Toggle debug telemetry overlay (FPS, coordinates, draw calls, triangles) |
 | `Esc` | Release mouse / toggle pause |
@@ -74,7 +73,7 @@ npm run dev
 DelhiVerse adapts automatically on touch-capable screens (configurable in **Settings -> Touch Controls**: `Auto`, `Always`, or `Off`, with opacity and joystick scale sliders):
 
 - **Left Thumb:** Virtual analog joystick on foot; **Left / Right** steering buttons when driving.
-- **Right Thumb:** **Sprint / Jump / Enter** on foot; **Gas / Brake / Handbrake / Horn / Exit / Reset / Cam / FM** when driving.
+- **Right Thumb:** **Sprint / Jump / Enter** on foot; **Gas / Brake / Handbrake / Horn / Exit / Reset / Cam** when driving.
 - **Drag / Pinch Anywhere:** Drag to orbit the camera; two-finger pinch to zoom.
 - **Top Quick Bar:** One-tap buttons for Time, Weather, Garage, Missions, and Pause.
 
@@ -115,4 +114,3 @@ Deploy `frontend/dist/` to **GitHub Pages**, **Cloudflare Pages**, **Netlify**, 
 
 - Pull requests should keep the frontend-only architecture intact and pass `npm test` and `npm run build` inside `frontend/` (automated via `.github/workflows/frontend-ci.yml`).
 - Original source code is licensed under the [MIT License](LICENSE).
-- **Audio Attribution:** *Naraina*, *Jalandhar*, and *Dhaka* by Kevin MacLeod ([incompetech.com](https://incompetech.com/)), licensed under Creative Commons: By Attribution 4.0 License (CC-BY 4.0).

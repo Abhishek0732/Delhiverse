@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
-import { CAR_RADIO_TRACKS } from '../../game/audio/musicTracks';
 import { MISSION_TYPE_LABELS, selectNextMission } from '../../game/missions/missionDefs';
 import {
   detectDeviceCapabilities,
@@ -63,8 +62,6 @@ export function HUD() {
   const fps = useGameStore((s) => s.fps);
   const isSprinting = useGameStore((s) => s.isSprinting);
   const isMuted = useGameStore((s) => s.isMuted);
-  const isAudioBlocked = useGameStore((s) => s.isAudioBlocked);
-  const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const speedKmh = useGameStore((s) => s.speedKmh);
   const vehicleGear = useGameStore((s) => s.vehicleGear);
   const vehicleRpm = useGameStore((s) => s.vehicleRpm);
@@ -79,14 +76,11 @@ export function HUD() {
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const missionBanner = useGameStore((s) => s.missionBanner);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
-  const nextRadioTrack = useGameStore((s) => s.nextRadioTrack);
   const startMission = useGameStore((s) => s.startMission);
   const cancelActiveMission = useGameStore((s) => s.cancelActiveMission);
   const clearMissionBanner = useGameStore((s) => s.clearMissionBanner);
   const setPaused = useGameStore((s) => s.setPaused);
   const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
-
-  const currentTrack = CAR_RADIO_TRACKS[radioTrackIndex % CAR_RADIO_TRACKS.length];
 
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
   const [compass, setCompass] = useState(() => computeCompassHeading(worldRuntime.camera.yaw));
@@ -281,9 +275,9 @@ export function HUD() {
               e.currentTarget.blur();
               toggleMuted();
             }}
-            title="Toggle Music & Audio [U]"
+            title="Toggle Sound [U]"
           >
-            {isMuted ? 'MUTED [U]' : 'MUSIC ON [U]'}
+            {isMuted ? 'MUTED [U]' : 'SOUND ON [U]'}
           </button>
           <span className="hud-badge">
             {mode === 'driving'
@@ -400,9 +394,6 @@ export function HUD() {
                   <strong>G</strong> Garage
                 </span>
                 <span>
-                  <strong>N</strong> Next Song
-                </span>
-                <span>
                   <strong>T</strong> Time
                 </span>
                 <span>
@@ -436,7 +427,7 @@ export function HUD() {
                   <strong>M</strong> Mission
                 </span>
                 <span>
-                  <strong>U</strong> Music
+                  <strong>U</strong> Sound
                 </span>
               </>
             )}
@@ -446,31 +437,6 @@ export function HUD() {
         <div className="hud-right-stack">
           {mode === 'driving' ? (
             <div className="hud-driving-cluster">
-              {!showTouch && (
-                <div
-                  className="hud-card hud-radio-card"
-                  onClick={() => audioManager.unlock()}
-                >
-                  <div className="hud-eyebrow">CAR FM • {currentTrack.station}</div>
-                  <div className="hud-radio-title">
-                    {isMuted
-                      ? 'Radio Muted'
-                      : isAudioBlocked
-                        ? 'Click here to play song'
-                        : `♪ ${currentTrack.title}`}
-                  </div>
-                  <button
-                    type="button"
-                    className="hud-radio-next"
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      nextRadioTrack();
-                    }}
-                  >
-                    Next Track [N]
-                  </button>
-                </div>
-              )}
               <div className="hud-card hud-speedometer dv-speedo-cluster">
                 <div className="hud-eyebrow hud-speed-vehicle">
                   {activeVehicleLabel.toUpperCase()}

@@ -43,8 +43,7 @@ export const SaveSlotSchema = z.object({
   missionBestTimes: z.record(z.string(), z.number().finite().positive()),
   timeOfDay: TimeOfDaySchema,
   weather: WeatherModeSchema,
-  isMuted: z.boolean(),
-  radioTrackIndex: z.number().int().min(0).max(2)
+  isMuted: z.boolean()
 });
 
 export type SaveSlotData = z.infer<typeof SaveSlotSchema>;

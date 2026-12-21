@@ -116,12 +116,6 @@ export function GameEngine() {
           state.startMission(selectNextMission(state.completedMissionIds));
         }
       },
-      onNextRadio: () => {
-        const state = useGameStore.getState();
-        if (state.screen === 'playing' && !state.isPaused && state.mode === 'driving') {
-          state.nextRadioTrack();
-        }
-      },
       onToggleMute: () => {
         const state = useGameStore.getState();
         if (state.screen === 'playing' && !state.isPaused) {

@@ -158,7 +158,6 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const toggleCameraMode = useGameStore((s) => s.toggleCameraMode);
-  const nextRadioTrack = useGameStore((s) => s.nextRadioTrack);
   const isMuted = useGameStore((s) => s.isMuted);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
   const setPaused = useGameStore((s) => s.setPaused);
@@ -391,17 +390,6 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
                 }}
               >
                 {cameraMode === 'first-person' ? '3rd' : '1st'}
-              </button>
-              <button
-                type="button"
-                className="touch-btn touch-small-btn"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  audioManager.unlock();
-                  nextRadioTrack();
-                }}
-              >
-                FM
               </button>
               <button
                 type="button"
