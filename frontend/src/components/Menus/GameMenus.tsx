@@ -683,7 +683,7 @@ export function PauseMenu() {
                 className="menu-secondary-btn"
                 onClick={() => setMenuSubpanel('missions')}
               >
-                Missions ({completedMissionIds.length}/8)
+                Missions ({completedMissionIds.length}/{CENTRAL_DELHI_MISSIONS.length})
               </button>
               {activeMission && (
                 <button

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
+import { HumanCharacter } from '../player/HumanCharacter';
 import { worldRuntime } from '../systems/worldRuntime';
 import {
   isCheckpointSatisfied,
@@ -103,10 +104,23 @@ export function MissionManager() {
 
   const [tx, , tz] = activeMission.targetPos;
   const nextCheckpoint = activeMission.checkpoints[activeMission.currentCheckpointIdx + 1];
+  const showWaitingPassenger =
+    activeMission.type === 'passenger-drop' && activeMission.currentCheckpointIdx === 0;
 
   return (
     <group>
       <group position={[tx, 0.08, tz]}>
+        {showWaitingPassenger && (
+          <group position={[3.2, 0.84, 1.8]} rotation={[0, -Math.PI / 4, 0]}>
+            <HumanCharacter
+              shirtColor="#f59e0b"
+              pantsColor="#1e293b"
+              skinColor="#b97b4b"
+              showBackpack
+              constantSpeed={0}
+            />
+          </group>
+        )}
         {/* Ground checkpoint ring */}
         <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[6.4, 7.8, 36]} />

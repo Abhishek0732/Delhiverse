@@ -164,6 +164,40 @@ const RAW_MISSIONS: MissionDef[] = [
     rewardRupees: 800,
     rewardXp: 280,
     timeLimitSec: null
+  },
+  {
+    id: 'dtc-bus-route',
+    type: 'passenger-drop',
+    title: 'DTC Route 404 — Heritage Line',
+    description:
+      'Serve Delhi commuters by stopping at Kartavya Path, India Gate, Metro Gate, and Red Fort bus stops.',
+    startLabel: 'Kartavya Path Bus Stop',
+    startPos: [12.5, 0, 12],
+    checkpoints: [
+      { label: 'Stop 1: Kartavya Path Bus Stop', pos: [12.5, 0, 12], radius: 10, requireStop: true },
+      { label: 'Stop 2: India Gate C-Hexagon Stop', pos: [58, 0, -95], radius: 11, requireStop: true },
+      { label: 'Stop 3: Delhi Metro Gate Stop', pos: [108, 0, -28], radius: 11, requireStop: true },
+      { label: 'Terminal: Red Fort Lahori Gate Stop', pos: [12.5, 0, -238], radius: 12, requireStop: true }
+    ],
+    rewardRupees: 850,
+    rewardXp: 260,
+    timeLimitSec: 165
+  },
+  {
+    id: 'auto-chandni-shuttle',
+    type: 'passenger-drop',
+    title: 'Old Delhi Auto Shuttle',
+    description:
+      'Pick up a shopper at Red Fort Lahori Gate and drop them off in Chandni Chowk Bazaar.',
+    startLabel: 'Red Fort Gate',
+    startPos: [0, 0, -242],
+    checkpoints: [
+      { label: 'Pick up: Red Fort Lahori Gate', pos: [12.5, 0, -238], radius: 10, requireStop: true },
+      { label: 'Drop off: Chandni Chowk Bazaar', pos: [-72, 0, -256], radius: 11, requireStop: true }
+    ],
+    rewardRupees: 500,
+    rewardXp: 170,
+    timeLimitSec: 95
   }
 ];
 
