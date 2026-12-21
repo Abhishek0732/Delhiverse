@@ -3,6 +3,7 @@ import type { WorldVehicleRecord } from '../systems/worldRuntime';
 import {
   computeAheadObstacleDist,
   computeTargetTrafficSpeed,
+  getVehicleClearanceGap,
   isBlockedByTrafficLight,
   stepTrafficAgent,
   TRAFFIC_AI_CAPS,
@@ -120,5 +121,14 @@ describe('trafficSimulation', () => {
       vehicleIndex: 0
     });
     expect(ai.speed).toBeLessThan(12);
+  });
+
+  it('scales bumper-to-bumper clearance gap by vehicle dimensions', () => {
+    expect(getVehicleClearanceGap('bus', 'sedan')).toBeGreaterThan(
+      getVehicleClearanceGap('auto', 'sedan')
+    );
+    expect(getVehicleClearanceGap('sedan', 'player')).toBeLessThan(
+      getVehicleClearanceGap('sedan', 'bus')
+    );
   });
 });

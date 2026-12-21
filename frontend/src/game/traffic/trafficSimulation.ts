@@ -1,6 +1,7 @@
 import { expDampAlpha, lerpAngle, shortestAngleDiff } from '../systems/movementMath';
 import type { TrafficDensity } from '../systems/settingsStorage';
 import type { SignalPhase, WorldVehicleRecord } from '../systems/worldRuntime';
+import { VEHICLE_SPECS, type VehicleKind } from '../vehicles/vehicleCatalog';
 
 export const TRAFFIC_AI_CAPS: Record<TrafficDensity, number> = {
   low: 6,
@@ -65,6 +66,19 @@ export function computeAheadObstacleDist(
   const sideDist = Math.abs(rx * -dirZ + rz * dirX);
   if (sideDist >= laneHalfWidth) return null;
   return forwardProj;
+}
+
+/**
+ * Computes bumper-to-bumper safe following gap from both vehicles' physical lengths.
+ */
+export function getVehicleClearanceGap(
+  selfKind: VehicleKind,
+  otherKind: VehicleKind | 'player',
+  baseBuffer = 4.6
+): number {
+  const selfHalfLen = VEHICLE_SPECS[selfKind].halfExtents[2];
+  const otherHalfLen = otherKind === 'player' ? 0.5 : VEHICLE_SPECS[otherKind].halfExtents[2];
+  return selfHalfLen + otherHalfLen + baseBuffer;
 }
 
 /**
@@ -139,20 +153,37 @@ export function stepTrafficAgent(
     agentState.hornNudgeSec = Math.max(0, (agentState.hornNudgeSec ?? 0) - dt);
   }
 
-  const stopGap = v.kind === 'bus' ? 12.5 : 9.8;
+  const selfHalfWidth = VEHICLE_SPECS[v.kind].halfExtents[0];
+  let requiredStopGap = getVehicleClearanceGap(v.kind, 'sedan');
   let nearestAhead: number | null = null;
 
-  const consider = (ox: number, oz: number, minGap: number) => {
-    const d = computeAheadObstacleDist(v.x, v.z, dirX, dirZ, ox, oz, minGap + 9);
+  const consider = (
+    ox: number,
+    oz: number,
+    otherKind: VehicleKind | 'player'
+  ) => {
+    const otherHalfWidth = otherKind === 'player' ? 0.45 : VEHICLE_SPECS[otherKind].halfExtents[0];
+    const gap = getVehicleClearanceGap(v.kind, otherKind);
+    const d = computeAheadObstacleDist(
+      v.x,
+      v.z,
+      dirX,
+      dirZ,
+      ox,
+      oz,
+      gap + 10,
+      selfHalfWidth + otherHalfWidth + 0.65
+    );
     if (d !== null && (nearestAhead === null || d < nearestAhead)) {
       nearestAhead = d;
+      requiredStopGap = gap;
     }
   };
 
   if (ctx.isVehicleOccupied) {
-    consider(ctx.vehicleX, ctx.vehicleZ, stopGap);
+    consider(ctx.vehicleX, ctx.vehicleZ, 'cruiser');
   } else {
-    consider(ctx.playerX, ctx.playerZ, 8.5);
+    consider(ctx.playerX, ctx.playerZ, 'player');
   }
 
   if (agentState.bypassSec > 0) {
@@ -160,13 +191,13 @@ export function stepTrafficAgent(
   } else {
     for (let j = 0; j < ctx.allVehicles.length; j++) {
       if (j === ctx.vehicleIndex || ctx.allVehicles[j].hiddenWhileDriven) continue;
-      consider(ctx.allVehicles[j].x, ctx.allVehicles[j].z, 10.2);
+      consider(ctx.allVehicles[j].x, ctx.allVehicles[j].z, ctx.allVehicles[j].kind);
     }
   }
 
   // Deadlock recovery: if stalled by another vehicle (not a red light) > 5.5s, allow brief clearance
   const blockedByTraffic =
-    !blockedBySignal && nearestAhead !== null && nearestAhead <= stopGap + 0.5;
+    !blockedBySignal && nearestAhead !== null && nearestAhead <= requiredStopGap + 0.5;
   if (blockedByTraffic && v.speed < 0.35) {
     agentState.stuckSec += dt;
     if (agentState.stuckSec > 5.5) {
@@ -178,17 +209,19 @@ export function stepTrafficAgent(
     agentState.stuckSec = 0;
   }
 
-  const effectiveStopGap = ctx.isVehicleOccupied ? stopGap : 9.5;
   const hornBoost = (agentState.hornNudgeSec ?? 0) > 0 ? 1.15 : 1.0;
   const targetSpeed = computeTargetTrafficSpeed(
     cornerMaxSpeed * hornBoost,
     blockedBySignal,
     nearestAhead,
-    effectiveStopGap
+    requiredStopGap
   );
   const accelRate = targetSpeed < v.speed ? 8 : 2.5;
   v.speed = v.speed + (targetSpeed - v.speed) * expDampAlpha(accelRate, dt);
 
-  v.x += dirX * v.speed * dt;
-  v.z += dirZ * v.speed * dt;
+  // Smooth lateral lane-offset weave when bypassing a stalled obstacle
+  const lateralRate =
+    agentState.bypassSec > 0 ? Math.sin((agentState.bypassSec / 1.6) * Math.PI) * 2.2 : 0;
+  v.x += (dirX * v.speed - dirZ * lateralRate) * dt;
+  v.z += (dirZ * v.speed + dirX * lateralRate) * dt;
 }
