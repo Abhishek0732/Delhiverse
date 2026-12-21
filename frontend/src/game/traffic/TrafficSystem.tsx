@@ -8,6 +8,7 @@ import { VEHICLE_SPECS, type VehicleKind } from '../vehicles/vehicleCatalog';
 import { VehicleMesh } from '../vehicles/VehicleMesh';
 import {
   AI_MESH_ACTIVE_RADIUS,
+  AI_NEAR_SIM_RADIUS,
   AI_SIM_ACTIVE_RADIUS,
   stepTrafficAgent,
   TRAFFIC_AI_CAPS,
@@ -177,9 +178,14 @@ export function TrafficSystem() {
     );
   }, []);
   const agentRuntimes = useMemo<TrafficAgentRuntime[]>(
-    () => vehicles.map(() => ({ stuckSec: 0, bypassSec: 0 })),
+    () => vehicles.map(() => ({ stuckSec: 0, bypassSec: 0, hornNudgeSec: 0 })),
     [vehicles]
   );
+  const wheelSpinRefs = useMemo<Array<{ current: number }>>(
+    () => vehicles.map(() => ({ current: 0 })),
+    [vehicles]
+  );
+  const frameParityRef = useRef(0);
   const bodyRefs = useRef<Array<RapierRigidBody | null>>([]);
   const visualRefs = useRef<Array<THREE.Group | null>>([]);
   const tempQuat = useMemo(() => new THREE.Quaternion(), []);
@@ -200,6 +206,7 @@ export function TrafficSystem() {
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
+    frameParityRef.current = (frameParityRef.current + 1) % 2;
     const maxAiActive = TRAFFIC_AI_CAPS[trafficDensity];
     let aiSeen = 0;
     const px = worldRuntime.player.x;
@@ -226,18 +233,26 @@ export function TrafficSystem() {
       const distToPlayer = Math.hypot(v.x - px, v.z - pz);
       const isMeshActive = screen !== 'playing' || distToPlayer <= AI_MESH_ACTIVE_RADIUS;
       const isSimActive = !effectivePaused && distToPlayer <= AI_SIM_ACTIVE_RADIUS;
+      const isNearSim = distToPlayer <= AI_NEAR_SIM_RADIUS;
+      const shouldStepThisFrame = isNearSim || frameParityRef.current === i % 2;
 
-      if (isAi && v.route && isSimActive) {
-        stepTrafficAgent(v, agentRuntimes[i], dt, {
+      if (isAi && v.route && isSimActive && shouldStepThisFrame) {
+        const stepDt = isNearSim ? dt : dt * 2;
+        stepTrafficAgent(v, agentRuntimes[i], stepDt, {
           playerX: px,
           playerZ: pz,
           vehicleX: worldRuntime.vehicle.x,
           vehicleZ: worldRuntime.vehicle.z,
           isVehicleOccupied: worldRuntime.isVehicleOccupied,
+          playerHonking: worldRuntime.hornActive,
           signalPhase: worldRuntime.signalPhase,
           allVehicles: vehicles,
           vehicleIndex: i
         });
+      }
+
+      if (isAi && isMeshActive && !effectivePaused) {
+        wheelSpinRefs[i].current += (v.speed / VEHICLE_SPECS[v.kind].wheelRadius) * dt;
       }
 
       if (visual) visual.visible = isMeshActive;
@@ -283,7 +298,12 @@ export function TrafficSystem() {
                 visualRefs.current[idx] = el;
               }}
             >
-              <VehicleMesh kind={v.kind} headlightsOn={headlightsOn} paintColor={v.paintColor} />
+              <VehicleMesh
+                kind={v.kind}
+                headlightsOn={headlightsOn}
+                paintColor={v.paintColor}
+                wheelSpinRef={wheelSpinRefs[idx]}
+              />
             </group>
           </RigidBody>
         );

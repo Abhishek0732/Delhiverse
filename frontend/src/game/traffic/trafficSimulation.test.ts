@@ -89,4 +89,36 @@ describe('trafficSimulation', () => {
     expect(TRAFFIC_AI_CAPS.medium).toBeLessThan(TRAFFIC_AI_CAPS.high);
     expect(TRAFFIC_AI_CAPS.high).toBeLessThanOrEqual(16);
   });
+
+  it('reduces target cruise speed into sharp turns', () => {
+    const ai: WorldVehicleRecord = {
+      id: 'ai-turn',
+      kind: 'sedan',
+      behavior: 'ai',
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      hiddenWhileDriven: false,
+      route: [
+        [0, 0],
+        [40, 0]
+      ],
+      waypointIdx: 1,
+      speed: 12,
+      maxSpeed: 12
+    };
+    const runtime: TrafficAgentRuntime = { stuckSec: 0, bypassSec: 0 };
+    stepTrafficAgent(ai, runtime, 0.05, {
+      playerX: 100,
+      playerZ: 100,
+      vehicleX: 100,
+      vehicleZ: 100,
+      isVehicleOccupied: false,
+      signalPhase: 'ns-green',
+      allVehicles: [ai],
+      vehicleIndex: 0
+    });
+    expect(ai.speed).toBeLessThan(12);
+  });
 });

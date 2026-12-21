@@ -1,4 +1,4 @@
-import { expDampAlpha, lerpAngle } from '../systems/movementMath';
+import { expDampAlpha, lerpAngle, shortestAngleDiff } from '../systems/movementMath';
 import type { TrafficDensity } from '../systems/settingsStorage';
 import type { SignalPhase, WorldVehicleRecord } from '../systems/worldRuntime';
 
@@ -10,10 +10,12 @@ export const TRAFFIC_AI_CAPS: Record<TrafficDensity, number> = {
 
 export const AI_MESH_ACTIVE_RADIUS = 280;
 export const AI_SIM_ACTIVE_RADIUS = 360;
+export const AI_NEAR_SIM_RADIUS = 140;
 
 export interface TrafficAgentRuntime {
   stuckSec: number;
   bypassSec: number;
+  hornNudgeSec?: number;
 }
 
 /**
@@ -89,6 +91,7 @@ export interface TrafficStepContext {
   vehicleX: number;
   vehicleZ: number;
   isVehicleOccupied: boolean;
+  playerHonking?: boolean;
   signalPhase: SignalPhase;
   allVehicles: WorldVehicleRecord[];
   vehicleIndex: number;
@@ -118,9 +121,23 @@ export function stepTrafficAgent(
   const dirX = distToTarget > 0.01 ? dx / distToTarget : -Math.sin(v.yaw);
   const dirZ = distToTarget > 0.01 ? dz / distToTarget : -Math.cos(v.yaw);
   const targetYaw = Math.atan2(-dirX, -dirZ);
+  const cornerAngle = Math.abs(shortestAngleDiff(v.yaw, targetYaw));
+  const cornerMaxSpeed = v.maxSpeed * Math.max(0.45, 1 - cornerAngle * 0.55);
+
   v.yaw = lerpAngle(v.yaw, targetYaw, expDampAlpha(6, dt));
 
   const blockedBySignal = isBlockedByTrafficLight(v.x, v.z, dirX, dirZ, ctx.signalPhase);
+
+  // Brief clearance nudge when the player honks nearby while not stopped at a red light
+  if (
+    ctx.playerHonking &&
+    !blockedBySignal &&
+    Math.hypot(v.x - ctx.vehicleX, v.z - ctx.vehicleZ) < 16
+  ) {
+    agentState.hornNudgeSec = 0.85;
+  } else if ((agentState.hornNudgeSec ?? 0) > 0) {
+    agentState.hornNudgeSec = Math.max(0, (agentState.hornNudgeSec ?? 0) - dt);
+  }
 
   const stopGap = v.kind === 'bus' ? 12.5 : 9.8;
   let nearestAhead: number | null = null;
@@ -162,8 +179,9 @@ export function stepTrafficAgent(
   }
 
   const effectiveStopGap = ctx.isVehicleOccupied ? stopGap : 9.5;
+  const hornBoost = (agentState.hornNudgeSec ?? 0) > 0 ? 1.15 : 1.0;
   const targetSpeed = computeTargetTrafficSpeed(
-    v.maxSpeed,
+    cornerMaxSpeed * hornBoost,
     blockedBySignal,
     nearestAhead,
     effectiveStopGap
