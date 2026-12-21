@@ -174,7 +174,7 @@ export function HUD() {
   }
 
   return (
-    <div className="hud-overlay">
+    <div className={`hud-overlay ${showTouch ? 'hud-touch-active' : ''}`}>
       {/* Top Row: District + Mission Objective (left), Compass (center), Wallet / Discovery / FPS (right) */}
       <div className="hud-top-row">
         <div className="hud-left-stack">
@@ -219,7 +219,15 @@ export function HUD() {
             <div className="hud-card hud-mission-card">
               <div className="hud-eyebrow">FREE EXPLORATION</div>
               <div className="hud-mission-desc">
-                Press <strong>M</strong> to start the next mission or explore Delhi freely.
+                {showTouch ? (
+                  <>
+                    Tap <strong>Missions</strong> to start a mission or explore Delhi freely.
+                  </>
+                ) : (
+                  <>
+                    Press <strong>M</strong> to start the next mission or explore Delhi freely.
+                  </>
+                )}
               </div>
             </div>
           )}

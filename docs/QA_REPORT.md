@@ -31,6 +31,10 @@ Manual vendor chunking in `frontend/vite.config.ts` splits application code from
   - Mobile/tablet touch devices are capped at `1.65` effective DPR; desktop is capped at `2.0`.
 - **In-Game Profiling (`F3` Debug HUD):**
   - Displays live `FPS`, world coordinates, yaw, speed/grounded state, current district, `gl.info.render.calls` (draw calls), triangle count, and active vehicle count.
+- **Lazy Audio & Main-Menu Gating:**
+  - `AudioManager` uses `preload = 'metadata'` and streams only the active track on demand (avoiding a 24 MB eager `fetch()` burst on first tap).
+  - `TrafficSystem`, `PedestrianSystem`, `MarketCrowdSystem`, and `MissionManager` mount only when `screen === 'playing'`.
+  - Unused `@tanstack/react-query` provider removed from `App.tsx`.
 - **Target Budgets:**
   - Desktop (`1280x720`, High preset): 60 FPS target.
   - Mobile / Tablet (`390x844` / `844x390`, Medium preset, DPR <= 1.65): 30–60 FPS target with reduced rain particles and distance-culled traffic/pedestrians/outer districts.
@@ -58,4 +62,5 @@ Manual vendor chunking in `frontend/vite.config.ts` splits application code from
 | Desktop static render (`1280x720`) | **Pass** | Headless Chromium (`<canvas>` + Main Menu, 0 JS errors) |
 | Mobile portrait static render (`390x844`) | **Pass** | Headless Chromium (`<canvas>` + Main Menu, 0 JS errors) |
 | Mobile landscape static render (`844x390`) | **Pass** | Headless Chromium (`<canvas>` + Main Menu, 0 JS errors) |
-| Physical iOS Safari & Android Chrome touch playtest | **Pending Real Device** | Requires manual test on physical phone/tablet |
+| Headless Chromium interactive E2E (`New Game`, Touch Controls, `Pause/Save/Continue`, `Garage`, `Missions`) | **Pass** | Headless Chromium (`1280x720` & `390x844` via CDP) |
+| Physical Android Chrome & iOS Safari real-device touch playtest | **Pending Real-Device Testing** | Not yet tested on physical phone/tablet hardware |

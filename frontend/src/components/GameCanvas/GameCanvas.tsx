@@ -104,6 +104,7 @@ export function GameCanvas() {
   }, [effectivePaused]);
 
   const handleCanvasClick = () => {
+    if (detectDeviceCapabilities().isCoarsePointer) return;
     const canvas = containerRef.current?.querySelector('canvas');
     const st = useGameStore.getState();
     if (

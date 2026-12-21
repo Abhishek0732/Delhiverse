@@ -79,6 +79,9 @@ function VirtualJoystick({
         if (pointerIdRef.current !== e.pointerId) return;
         resetStick();
       }}
+      onLostPointerCapture={() => {
+        resetStick();
+      }}
       aria-label="Movement joystick"
     >
       <div
@@ -150,6 +153,9 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const toggleCameraMode = useGameStore((s) => s.toggleCameraMode);
+  const nextRadioTrack = useGameStore((s) => s.nextRadioTrack);
+  const isMuted = useGameStore((s) => s.isMuted);
+  const toggleMuted = useGameStore((s) => s.toggleMuted);
   const setPaused = useGameStore((s) => s.setPaused);
   const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
   const cycleTimeOfDay = useGameStore((s) => s.cycleTimeOfDay);
@@ -161,9 +167,16 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
 
   useEffect(() => {
     const map = lookPointersRef.current;
-    return () => {
+    const clearLook = () => {
       map.clear();
       prevPinchDistRef.current = null;
+    };
+    window.addEventListener('blur', clearLook);
+    document.addEventListener('visibilitychange', clearLook);
+    return () => {
+      window.removeEventListener('blur', clearLook);
+      document.removeEventListener('visibilitychange', clearLook);
+      clearLook();
     };
   }, []);
 
@@ -215,10 +228,21 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
         onPointerMove={handleLookMove}
         onPointerUp={handleLookEnd}
         onPointerCancel={handleLookEnd}
+        onLostPointerCapture={handleLookEnd}
       />
 
-      {/* Quick top-right touch action bar (Pause, Garage, Missions, Time, Weather) */}
+      {/* Quick top-right touch action bar (Pause, Garage, Missions, Time, Weather, Mute) */}
       <div className="touch-quick-bar" style={{ opacity }}>
+        <button
+          type="button"
+          className="touch-pill-btn"
+          onClick={() => {
+            audioManager.unlock();
+            toggleMuted();
+          }}
+        >
+          {isMuted ? 'Unmute' : 'Mute'}
+        </button>
         <button
           type="button"
           className="touch-pill-btn"
@@ -327,6 +351,17 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
                 }}
               >
                 {cameraMode === 'first-person' ? '3rd' : '1st'}
+              </button>
+              <button
+                type="button"
+                className="touch-btn touch-small-btn"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  audioManager.unlock();
+                  nextRadioTrack();
+                }}
+              >
+                FM
               </button>
               <button
                 type="button"

@@ -126,10 +126,14 @@ export function GameEngine() {
         <KartavyaPathWorld />
         <PlayerController />
         <PlayerVehicle />
-        <TrafficSystem key={`traffic-${sessionId}`} />
-        <PedestrianSystem key={`peds-${sessionId}`} />
-        <MarketCrowdSystem key={`crowd-${sessionId}`} />
-        <MissionManager />
+        {screen === 'playing' && (
+          <>
+            <TrafficSystem key={`traffic-${sessionId}`} />
+            <PedestrianSystem key={`peds-${sessionId}`} />
+            <MarketCrowdSystem key={`crowd-${sessionId}`} />
+            <MissionManager />
+          </>
+        )}
       </PhysicsWorld>
     </>
   );

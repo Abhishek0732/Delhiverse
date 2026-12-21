@@ -46,7 +46,6 @@ class DelhiAudioManager {
 
   private musicEl: HTMLAudioElement | null = null;
   private currentUrl = '';
-  private preloaded = false;
   private mp3Failed = false;
 
   private isMuted = false;
@@ -107,19 +106,11 @@ class DelhiAudioManager {
     if (!this.musicEl && typeof Audio !== 'undefined') {
       this.musicEl = new Audio();
       this.musicEl.loop = true;
-      this.musicEl.preload = 'auto';
+      this.musicEl.preload = 'metadata';
       this.musicEl.addEventListener('error', () => {
         this.mp3Failed = true;
         this.ensureFallbackSynth();
       });
-    }
-
-    if (!this.preloaded && typeof fetch !== 'undefined') {
-      this.preloaded = true;
-      // Warm browser cache for all Car FM songs so sitting in any car plays immediately
-      for (const t of CAR_RADIO_TRACKS) {
-        void fetch(t.audioUrl).catch(() => undefined);
-      }
     }
 
     this.syncPlayback();
@@ -160,6 +151,11 @@ class DelhiAudioManager {
     if (paused) {
       this.stopHorn();
       this.stopEngine();
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => undefined);
+      }
+    } else if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => undefined);
     }
     this.syncPlayback();
   }

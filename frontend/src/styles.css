@@ -953,7 +953,14 @@ input:focus-visible,
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   z-index: 15;
+}
+
+.touch-btn,
+.touch-pill-btn,
+.touch-joystick-base {
+  -webkit-touch-callout: none;
 }
 
 .touch-look-surface {
@@ -1110,12 +1117,28 @@ input:focus-visible,
   border-color: #fca5a5;
 }
 
+/* Keep speedometer clear of driving touch pedals & avoid top-bar overlap on touch devices */
+.hud-touch-active .hud-speedometer {
+  margin-bottom: 152px;
+}
+
+.hud-touch-active .hud-top-row {
+  padding-top: 52px;
+}
+
 @media (max-width: 900px) {
   .hud-minimap-frame {
     display: none;
   }
 
   .hud-stats {
+    gap: 8px;
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+
+  .hud-stats > span:nth-child(4),
+  .hud-stats > .hud-mute-btn {
     display: none;
   }
 
@@ -1124,14 +1147,29 @@ input:focus-visible,
   }
 
   .hud-left-stack {
-    max-width: 240px;
+    max-width: 210px;
   }
 
   .hud-district {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .hud-mission-desc {
+    font-size: 11px;
+  }
+
+  .touch-quick-bar {
+    max-width: calc(100vw - 16px);
+    flex-wrap: nowrap;
+    gap: 4px;
+    right: max(8px, env(safe-area-inset-right));
+    justify-content: flex-end;
+  }
+
+  .touch-pill-btn {
+    min-width: 0;
+    min-height: 30px;
+    padding: 4px 7px;
     font-size: 11px;
   }
 }
@@ -1139,5 +1177,14 @@ input:focus-visible,
 @media (max-height: 500px) {
   .hud-mission-desc {
     display: none;
+  }
+
+  .hud-touch-active .hud-top-row {
+    padding-top: 38px;
+  }
+
+  .hud-touch-active .hud-speedometer {
+    margin-bottom: 128px;
+    padding: 6px 10px;
   }
 }
