@@ -146,18 +146,31 @@ describe('gameStore menu, pause, settings & mission progression', () => {
     expect(useGameStore.getState().garageRevision).toBeGreaterThan(0);
   });
 
-  it('supports Explore Delhi free-roam, world readiness, waypoints, and vehicle RPM telemetry', () => {
+  it('supports Explore Delhi free-roam, session-guarded world readiness, waypoints, and vehicle RPM telemetry', () => {
     useGameStore.getState().exploreDelhi();
+    const sid1 = useGameStore.getState().sessionId;
     expect(useGameStore.getState().screen).toBe('playing');
     expect(useGameStore.getState().skipAutoMission).toBe(true);
     expect(useGameStore.getState().isLoadingTransition).toBe(true);
+    expect(useGameStore.getState().worldReady).toBe(false);
 
-    useGameStore.getState().setWorldReady(100, true);
+    // Stale sessionId readiness notification is ignored
+    useGameStore.getState().setWorldReady(sid1 - 1, 100, true);
+    expect(useGameStore.getState().worldReady).toBe(false);
+
+    useGameStore.getState().setWorldReady(sid1, 100, true);
     expect(useGameStore.getState().worldReady).toBe(true);
     expect(useGameStore.getState().loadingProgress).toBe(100);
 
     useGameStore.getState().clearLoadingTransition();
     expect(useGameStore.getState().isLoadingTransition).toBe(false);
+
+    // Starting a second session resets worldReady and increments sessionId
+    useGameStore.getState().returnToMainMenu();
+    useGameStore.getState().startNewGame();
+    expect(useGameStore.getState().sessionId).toBe(sid1 + 1);
+    expect(useGameStore.getState().worldReady).toBe(false);
+    expect(useGameStore.getState().isLoadingTransition).toBe(true);
 
     useGameStore.getState().setCustomWaypoint({ label: 'India Gate', pos: [0, 0, -95] });
     expect(useGameStore.getState().customWaypoint?.label).toBe('India Gate');

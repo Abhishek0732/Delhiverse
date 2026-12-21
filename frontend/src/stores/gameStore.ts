@@ -125,7 +125,7 @@ interface GameState {
   missionBanner: string | null;
   startNewGame: () => void;
   exploreDelhi: () => void;
-  setWorldReady: (progress: number, ready: boolean) => void;
+  setWorldReady: (sessionId: number, progress: number, ready: boolean) => void;
   clearLoadingTransition: () => void;
   setCustomWaypoint: (waypoint: CustomWaypoint | null) => void;
   continueSavedGame: () => Promise<boolean>;
@@ -183,6 +183,9 @@ function resetRuntimeWorld(): void {
   worldRuntime.vehicle = { x: 7, y: 0.9, z: 14, yaw: 0 };
   worldRuntime.lastSafeVehicleTransform = { x: 7, y: 0.9, z: 14, yaw: 0 };
   worldRuntime.vehicleSpeedMs = 0;
+  worldRuntime.engineRpmRatio = 0.14;
+  worldRuntime.physicsStepped = false;
+  worldRuntime.readySessionId = 0;
   worldRuntime.isVehicleOccupied = false;
   worldRuntime.activeVehicleId = null;
   worldRuntime.activeVehicleKind = 'cruiser';
@@ -246,7 +249,8 @@ function applySavedDataToStore(
     hasSave: true,
     lastSavedAt: data.savedAt,
     isLoadingTransition: true,
-    loadingProgress: worldRuntime.physicsStepped ? 90 : 35,
+    loadingProgress: 15,
+    worldReady: false,
     loadingLocationLabel: district.label,
     skipAutoMission: true,
     customWaypoint: null,
@@ -328,7 +332,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       menuSubpanel: 'none',
       sessionId: state.sessionId + 1,
       isLoadingTransition: true,
-      loadingProgress: worldRuntime.physicsStepped ? 90 : 35,
+      loadingProgress: 15,
+      worldReady: false,
       loadingLocationLabel: 'Kartavya Path — Central Delhi',
       skipAutoMission: false,
       customWaypoint: null,
@@ -362,7 +367,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       menuSubpanel: 'none',
       sessionId: state.sessionId + 1,
       isLoadingTransition: true,
-      loadingProgress: worldRuntime.physicsStepped ? 90 : 35,
+      loadingProgress: 15,
+      worldReady: false,
       loadingLocationLabel: 'India Gate & Kartavya Path — Free Roam',
       skipAutoMission: true,
       customWaypoint: null,
@@ -384,7 +390,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       missionBanner: 'Free Exploration Mode — Tap/Press M anytime for Missions'
     }));
   },
-  setWorldReady: (loadingProgress, worldReady) => set({ loadingProgress, worldReady }),
+  setWorldReady: (sessionId, loadingProgress, worldReady) =>
+    set((state) => (state.sessionId === sessionId ? { loadingProgress, worldReady } : state)),
   clearLoadingTransition: () => set({ isLoadingTransition: false }),
   setCustomWaypoint: (customWaypoint) => set({ customWaypoint }),
   continueSavedGame: async () => {

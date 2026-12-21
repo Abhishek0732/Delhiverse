@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findRoadRoute } from './roadGraph';
+import { computeRouteDistance, findRoadRoute, resolveWaypointLabel } from './roadGraph';
 import {
   clampToWorldBounds,
   OUTER_DISTRICT_ZONES,
@@ -62,5 +62,29 @@ describe('worldStreaming', () => {
     // Moving to just outside loadRadius (365m) keeps it loaded if already loaded (<= 410m)
     const hysteresisKeep = resolveLoadedDistrictZones(240, 355, new Set(['yamuna-noida']), OUTER_DISTRICT_ZONES);
     expect(hysteresisKeep.has('yamuna-noida')).toBe(true);
+  });
+});
+
+describe('computeRouteDistance & resolveWaypointLabel', () => {
+  it('sums road-route segment lengths and handles empty/single-point routes', () => {
+    expect(computeRouteDistance([])).toBeNull();
+    expect(computeRouteDistance([[0, 0]])).toBeNull();
+    expect(
+      computeRouteDistance([
+        [0, 0],
+        [30, 0],
+        [30, 40]
+      ])
+    ).toBe(70);
+  });
+
+  it('resolves nearby landmarks and district names while preserving raw coordinates', () => {
+    const nearGate = resolveWaypointLabel(4, -92);
+    expect(nearGate.label).toBe('Near India Gate');
+    expect(nearGate.coordsText).toBe('4, -92');
+
+    const inNoida = resolveWaypointLabel(260, 20);
+    expect(inNoida.label).toContain('Noida');
+    expect(inNoida.coordsText).toBe('260, 20');
   });
 });

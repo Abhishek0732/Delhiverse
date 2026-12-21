@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CENTRAL_DELHI_MISSIONS } from '../../game/missions/missionDefs';
 import { worldRuntime } from '../../game/systems/worldRuntime';
-import { findRoadRoute } from '../../game/world/roadGraph';
+import { findRoadRoute, computeRouteDistance, resolveWaypointLabel } from '../../game/world/roadGraph';
 import {
   BUS_STOP_SHELTERS,
   INDIA_GATE_ROUNDABOUT,
@@ -54,10 +54,15 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
     activeMission?.id ?? null
   );
   const [routeDistanceM, setRouteDistanceM] = useState<number | null>(null);
+  const cachedRouteRef = useRef<Array<[number, number]>>([]);
+  const lastRouteAtRef = useRef(0);
+  const lastTargetKeyRef = useRef<string>('');
+  const cachedTrafficRef = useRef<Array<{ x: number; z: number; parked: boolean }>>([]);
+  const lastTrafficAtRef = useRef(0);
 
   useEffect(() => {
     let rafId = 0;
-    const draw = () => {
+    const draw = (nowMs: number) => {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
@@ -129,9 +134,14 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
           ctx.fillText(lm.label, lx + 7, lz + 4);
         }
 
-        // Live Traffic Blips
-        for (const blip of worldRuntime.trafficBlips) {
-          if (!blip) continue;
+        // Live Traffic Blips (throttled to ~4 Hz to avoid per-frame copying)
+        if (nowMs - lastTrafficAtRef.current >= 250) {
+          lastTrafficAtRef.current = nowMs;
+          cachedTrafficRef.current = worldRuntime.trafficBlips
+            .filter(Boolean)
+            .map((b) => ({ x: b.x, z: b.z, parked: b.parked }));
+        }
+        for (const blip of cachedTrafficRef.current) {
           const [bx, bz] = worldToMap(blip.x, blip.z);
           ctx.fillStyle = blip.parked ? '#facc15' : 'rgba(148, 163, 184, 0.8)';
           ctx.fillRect(bx - 1.8, bz - 1.8, 3.6, 3.6);
@@ -147,24 +157,29 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
           ctx.fill();
         }
 
-        // Route guidance to custom waypoint or active mission
+        // Route guidance to custom waypoint or active mission (throttled ~4 Hz, immediate on target change)
         const routeTarget = customWaypoint
           ? customWaypoint.pos
           : activeMission
             ? activeMission.targetPos
             : null;
         if (routeTarget) {
-          const distM = Math.round(
-            Math.hypot(routeTarget[0] - worldRuntime.player.x, routeTarget[2] - worldRuntime.player.z)
-          );
-          setRouteDistanceM((prev) => (prev === distM ? prev : distM));
+          const targetKey = `${routeTarget[0].toFixed(1)},${routeTarget[2].toFixed(1)}`;
+          if (targetKey !== lastTargetKeyRef.current || nowMs - lastRouteAtRef.current >= 240) {
+            lastTargetKeyRef.current = targetKey;
+            lastRouteAtRef.current = nowMs;
+            const computed = findRoadRoute(
+              worldRuntime.player.x,
+              worldRuntime.player.z,
+              routeTarget[0],
+              routeTarget[2]
+            );
+            cachedRouteRef.current = computed;
+            const roadDist = computeRouteDistance(computed);
+            setRouteDistanceM((prev) => (prev === roadDist ? prev : roadDist));
+          }
 
-          const route = findRoadRoute(
-            worldRuntime.player.x,
-            worldRuntime.player.z,
-            routeTarget[0],
-            routeTarget[2]
-          );
+          const route = cachedRouteRef.current;
           if (route.length >= 2) {
             ctx.save();
             ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#38bdf8';
@@ -186,6 +201,8 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
           ctx.arc(tx, tz, 8, 0, Math.PI * 2);
           ctx.stroke();
         } else {
+          lastTargetKeyRef.current = '';
+          cachedRouteRef.current = [];
           setRouteDistanceM((prev) => (prev === null ? prev : null));
         }
 
@@ -219,8 +236,9 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
     const cx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
     const cy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
     const [wx, wz] = mapToWorld(cx, cy);
+    const { label, coordsText } = resolveWaypointLabel(wx, wz);
     setCustomWaypoint({
-      label: `Waypoint (${Math.round(wx)}, ${Math.round(wz)})`,
+      label: `${label} (${coordsText})`,
       pos: [wx, 0, wz]
     });
   };

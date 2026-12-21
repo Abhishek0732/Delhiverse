@@ -129,7 +129,8 @@ export function computeVehicleGear(
 }
 
 /**
- * Computes normalized engine RPM [0.14..1.0] from actual speed, active gear band, and throttle.
+ * Computes simulated normalized engine RPM [0.14..1.0] from actual speed, active gear band,
+ * and throttle load (arcade simulation without torque-converter physics).
  */
 export function computeEngineRpmRatio(
   forwardSpeed: number,

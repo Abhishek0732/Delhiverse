@@ -30,13 +30,17 @@ export function LoadingOverlay() {
 
   if (!isLoading) return null;
 
-  const pct = worldReady ? 100 : Math.max(25, loadingProgress);
+  const pct = worldReady ? 100 : Math.max(15, loadingProgress);
 
   return (
     <div className="dv-loading-overlay" role="status" aria-label="Loading DelhiVerse">
       <div className="dv-loading-content">
         <div className="hud-eyebrow">
-          {worldReady ? 'WORLD READY • ENTERING DELHI NCR' : 'INITIALIZING 3D WORLD & PHYSICS'}
+          {worldReady
+            ? 'WORLD READY • ENTERING DELHI NCR'
+            : loadingProgress >= 45
+              ? 'STEPPING PHYSICS & TRAFFIC SIMULATION'
+              : 'INITIALIZING SESSION & WORLD'}
         </div>
         <h2 className="dv-loading-location">{locationLabel}</h2>
         <div className="dv-loading-bar-track">

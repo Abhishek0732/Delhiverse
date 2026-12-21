@@ -47,6 +47,7 @@ export const worldRuntime = {
   vehicleSpeedMs: 0,
   engineRpmRatio: 0.14,
   physicsStepped: false,
+  readySessionId: 0,
   isVehicleOccupied: false,
   activeVehicleId: null as string | null,
   activeVehicleKind: 'cruiser' as VehicleKind,

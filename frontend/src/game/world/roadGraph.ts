@@ -1,3 +1,5 @@
+import { resolveCentralDelhiDistrict } from '../systems/movementMath';
+
 export interface RoadNode {
   id: string;
   x: number;
@@ -197,4 +199,53 @@ export function findRoadRoute(
   }
 
   return [[fromX, fromZ], ...chain, [toX, toZ]];
+}
+
+/**
+ * Computes total road-route distance in meters along a polyline of [x, z] waypoints.
+ * Returns null when no valid multi-point route exists.
+ */
+export function computeRouteDistance(route: Array<[number, number]>): number | null {
+  if (route.length < 2) return null;
+  let total = 0;
+  for (let i = 1; i < route.length; i++) {
+    total += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]);
+  }
+  return Math.round(total);
+}
+
+const NAMED_MAP_LANDMARKS: Array<{ label: string; x: number; z: number }> = [
+  { label: 'India Gate', x: 0, z: -95 },
+  { label: 'Red Fort', x: 0, z: -270 },
+  { label: 'Chandni Chowk', x: -84, z: -256 },
+  { label: 'Delhi Mall', x: -156, z: 65 },
+  { label: 'Delhi Metro Gate', x: 112, z: -15 },
+  { label: 'Yamuna Bridge', x: 196, z: -15 },
+  { label: 'Noida Sector 18', x: 275, z: -15 },
+  { label: 'Raisina Hill', x: 0, z: 149 }
+];
+
+/**
+ * Resolves a human-readable waypoint name from nearby landmarks or district,
+ * while preserving raw coordinates for debugging.
+ */
+export function resolveWaypointLabel(
+  wx: number,
+  wz: number
+): { label: string; coordsText: string } {
+  const coordsText = `${Math.round(wx)}, ${Math.round(wz)}`;
+  let bestLandmark: string | null = null;
+  let bestDist = 45;
+  for (const lm of NAMED_MAP_LANDMARKS) {
+    const d = Math.hypot(wx - lm.x, wz - lm.z);
+    if (d <= bestDist) {
+      bestDist = d;
+      bestLandmark = lm.label;
+    }
+  }
+  if (bestLandmark) {
+    return { label: `Near ${bestLandmark}`, coordsText };
+  }
+  const district = resolveCentralDelhiDistrict(wz, wx);
+  return { label: district.label.split(' — ')[0], coordsText };
 }

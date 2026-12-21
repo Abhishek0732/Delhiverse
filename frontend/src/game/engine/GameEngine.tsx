@@ -23,13 +23,29 @@ export function GameEngine() {
   const effectivePaused = screen !== 'playing' || isPaused;
   const perfAccumRef = useRef(0);
   const audioAccumRef = useRef(0);
-  const worldReadyNotifiedRef = useRef(false);
+  const readyStateRef = useRef({ sessionId: 0, frames: 0, notified: false });
+
+  useEffect(() => {
+    if (screen !== 'playing') return;
+    readyStateRef.current = { sessionId, frames: 0, notified: false };
+    useGameStore.getState().setWorldReady(sessionId, 45, false);
+  }, [screen, sessionId]);
 
   useFrame((_, delta) => {
-    if (!worldReadyNotifiedRef.current) {
-      worldReadyNotifiedRef.current = true;
-      worldRuntime.physicsStepped = true;
-      useGameStore.getState().setWorldReady(100, true);
+    if (
+      screen === 'playing' &&
+      !readyStateRef.current.notified &&
+      readyStateRef.current.sessionId === sessionId
+    ) {
+      if (worldRuntime.vehicles.length > 0) {
+        readyStateRef.current.frames += 1;
+        if (readyStateRef.current.frames >= 3) {
+          readyStateRef.current.notified = true;
+          worldRuntime.physicsStepped = true;
+          worldRuntime.readySessionId = sessionId;
+          useGameStore.getState().setWorldReady(sessionId, 100, true);
+        }
+      }
     }
     perfAccumRef.current += delta;
     if (perfAccumRef.current >= 0.5) {

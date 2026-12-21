@@ -8,6 +8,7 @@ import {
 } from '../../game/platform/deviceCapabilities';
 import { computeCompassHeading } from '../../game/systems/movementMath';
 import { worldRuntime } from '../../game/systems/worldRuntime';
+import { computeRouteDistance, findRoadRoute } from '../../game/world/roadGraph';
 import { useGameStore, type TimeOfDay, type WeatherMode } from '../../stores/gameStore';
 import { TouchControls } from '../Controls/TouchControls';
 import { Minimap } from '../Map/Minimap';
@@ -139,19 +140,31 @@ export function HUD() {
     return () => window.clearInterval(id);
   }, [screen, activeMission, isPaused]);
 
-  // Sample compass heading & destination distance at ~12 Hz while playing
+  // Sample compass heading (~12 Hz) & road-route destination distance (~4 Hz) while playing
   useEffect(() => {
     if (screen !== 'playing' || isPaused) return;
+    let ticks = 0;
     const updateCompass = () => {
       const next = computeCompassHeading(worldRuntime.camera.yaw);
       setCompass((prev) =>
         prev.degrees === next.degrees && prev.cardinal === next.cardinal ? prev : next
       );
-      const goal = activeMission?.targetPos ?? customWaypoint?.pos ?? null;
-      const dist = goal
-        ? Math.round(Math.hypot(goal[0] - worldRuntime.player.x, goal[2] - worldRuntime.player.z))
-        : null;
-      setDestDistanceM((prev) => (prev === dist ? prev : dist));
+      if (ticks % 3 === 0) {
+        const goal = activeMission?.targetPos ?? customWaypoint?.pos ?? null;
+        if (goal) {
+          const route = findRoadRoute(
+            worldRuntime.player.x,
+            worldRuntime.player.z,
+            goal[0],
+            goal[2]
+          );
+          const dist = computeRouteDistance(route);
+          setDestDistanceM((prev) => (prev === dist ? prev : dist));
+        } else {
+          setDestDistanceM((prev) => (prev === null ? prev : null));
+        }
+      }
+      ticks += 1;
     };
     updateCompass();
     const id = window.setInterval(updateCompass, 85);
