@@ -7,6 +7,7 @@ import { audioManager } from '../audio/AudioManager';
 import { resolveObstacleVelocity } from '../physics/obstacleGuard';
 import { gameInput } from '../systems/InputManager';
 import {
+  computeSafeCameraDistance,
   expDampAlpha,
   resolveCentralDelhiDistrict,
   shortestAngleDiff
@@ -46,6 +47,8 @@ function ActiveVehicleBody() {
   const cameraYawOffsetRef = useRef(shortestAngleDiff(initialTransform.yaw, worldRuntime.camera.yaw));
   const cameraPitchRef = useRef(THREE.MathUtils.clamp(worldRuntime.camera.pitch, 0.12, 0.95));
   const cameraDistRef = useRef(spec.cameraDist);
+  const smoothedCamDistRef = useRef(spec.cameraDist);
+  const collisionJoltRef = useRef(0);
   const lastLookTimeRef = useRef(0);
   const lastTelemetryRef = useRef({ time: 0, kmh: -1, brake: false, gear: 'N' });
   const lastDistrictIdRef = useRef('kartavya-path');
@@ -293,10 +296,16 @@ function ActiveVehicleBody() {
       }
 
       if (nearestHitDist < Infinity) {
+        const preImpactSpeed = Math.abs(nextSpeed);
         const guarded = resolveObstacleVelocity(nextVx, nextVz, hitNormalX, hitNormalZ);
         nextVx = guarded.vx;
         nextVz = guarded.vz;
         if (guarded.blockedHeadOn) {
+          if (preImpactSpeed > 2.2) {
+            const intensity = Math.min(1, preImpactSpeed / spec.maxForwardSpeed);
+            collisionJoltRef.current = 0.04 + intensity * 0.06;
+            audioManager.playCollision(intensity);
+          }
           nextSpeed = 0;
         } else {
           nextSpeed = Math.sign(nextSpeed) * Math.hypot(nextVx, nextVz);
@@ -320,10 +329,13 @@ function ActiveVehicleBody() {
     worldRuntime.player.z = pos.z;
     worldRuntime.player.yaw = yawRef.current;
 
+    collisionJoltRef.current *= Math.exp(-12 * delta);
+
     if (chassisGroupRef.current) {
       const targetRoll = -step.steerAngle * Math.min(1, Math.abs(nextSpeed) / 14) * 0.08;
       const targetPitch =
-        input.forward && nextSpeed > 0 ? -0.025 : input.backward || input.jump ? 0.03 : 0;
+        (input.forward && nextSpeed > 0 ? -0.025 : input.backward || input.jump ? 0.03 : 0) +
+        collisionJoltRef.current;
       const chassisAlpha = expDampAlpha(8, delta);
       chassisGroupRef.current.rotation.z = THREE.MathUtils.lerp(
         chassisGroupRef.current.rotation.z,
@@ -401,17 +413,49 @@ function ActiveVehicleBody() {
       camera.lookAt(lookTarget);
     } else {
       const camYaw = yawRef.current + cameraYawOffsetRef.current;
-      const horiz = Math.cos(cameraPitchRef.current) * cameraDistRef.current;
-      const vert = Math.sin(cameraPitchRef.current) * cameraDistRef.current;
+      const speedPull = Math.min(2.2, Math.abs(nextSpeed) * 0.075);
+      const desiredDist = cameraDistRef.current + speedPull;
+      const cosPitch = Math.cos(cameraPitchRef.current);
+      const sinPitch = Math.sin(cameraPitchRef.current);
+      const dirCamX = Math.sin(camYaw) * cosPitch;
+      const dirCamY = sinPitch;
+      const dirCamZ = Math.cos(camYaw) * cosPitch;
+      const pivotY = pos.y + spec.cameraHeight * 0.75;
 
-      desiredCamPos.set(
-        pos.x + Math.sin(camYaw) * horiz,
-        Math.max(0.9, pos.y + spec.cameraHeight + vert),
-        pos.z + Math.cos(camYaw) * horiz
+      const camStartOffset = Math.max(1.2, spec.halfExtents[2] * 0.6);
+      const camRay = new rapier.Ray(
+        {
+          x: pos.x + dirCamX * camStartOffset,
+          y: pivotY + dirCamY * camStartOffset,
+          z: pos.z + dirCamZ * camStartOffset
+        },
+        { x: dirCamX, y: dirCamY, z: dirCamZ }
+      );
+      const camHit = world.castRay(camRay, desiredDist, true);
+      const safeDist = computeSafeCameraDistance(
+        desiredDist,
+        camHit ? camHit.timeOfImpact + camStartOffset : null,
+        Math.max(2.4, spec.halfExtents[2] + 0.8),
+        0.45
+      );
+      smoothedCamDistRef.current = THREE.MathUtils.lerp(
+        smoothedCamDistRef.current,
+        safeDist,
+        expDampAlpha(15, delta)
       );
 
+      desiredCamPos.set(
+        pos.x + dirCamX * smoothedCamDistRef.current,
+        Math.max(0.9, pos.y + spec.cameraHeight + dirCamY * smoothedCamDistRef.current),
+        pos.z + dirCamZ * smoothedCamDistRef.current
+      );
+
+      const lookAhead = THREE.MathUtils.clamp(nextSpeed * 0.14, -1.5, 3.2);
+      const fwdX = -Math.sin(yawRef.current);
+      const fwdZ = -Math.cos(yawRef.current);
+
       camera.position.lerp(desiredCamPos, expDampAlpha(12 * cameraSensitivity, delta));
-      lookTarget.set(pos.x, pos.y + spec.cameraHeight * 0.75, pos.z);
+      lookTarget.set(pos.x + fwdX * lookAhead, pivotY, pos.z + fwdZ * lookAhead);
       camera.lookAt(lookTarget);
     }
   });

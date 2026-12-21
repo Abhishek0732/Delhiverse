@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   computeCameraRelativeMovement,
   computeCompassHeading,
+  computeSafeCameraDistance,
   expDampAlpha,
   lerpAngle,
   resolveCentralDelhiDistrict,
   shortestAngleDiff,
   SPRINT_SPEED,
+  stepHorizontalVelocity,
   WALK_SPEED
 } from './movementMath';
 
@@ -91,5 +93,23 @@ describe('computeCompassHeading', () => {
     expect(computeCompassHeading(-Math.PI / 2)).toEqual({ degrees: 90, cardinal: 'E' });
     expect(computeCompassHeading(Math.PI)).toEqual({ degrees: 180, cardinal: 'S' });
     expect(computeCompassHeading(Math.PI / 2)).toEqual({ degrees: 270, cardinal: 'W' });
+  });
+});
+
+describe('stepHorizontalVelocity & computeSafeCameraDistance', () => {
+  it('smoothly accelerates on ground and preserves more momentum in mid-air', () => {
+    const groundedAccel = stepHorizontalVelocity(0, 0, 0, -WALK_SPEED, true, 0.05);
+    const airAccel = stepHorizontalVelocity(0, 0, 0, -WALK_SPEED, false, 0.05);
+    expect(Math.abs(groundedAccel.vz)).toBeGreaterThan(Math.abs(airAccel.vz));
+    expect(Math.abs(groundedAccel.vz)).toBeLessThan(WALK_SPEED);
+
+    const stopped = stepHorizontalVelocity(0.01, 0.01, 0, 0, true, 0.1);
+    expect(stopped).toEqual({ vx: 0, vz: 0 });
+  });
+
+  it('pulls camera inside desired distance on raycast hit without going below minDist', () => {
+    expect(computeSafeCameraDistance(6.5, null, 1.6, 0.35)).toBe(6.5);
+    expect(computeSafeCameraDistance(6.5, 4.0, 1.6, 0.35)).toBeCloseTo(3.65, 5);
+    expect(computeSafeCameraDistance(6.5, 1.0, 1.6, 0.35)).toBe(1.6);
   });
 });

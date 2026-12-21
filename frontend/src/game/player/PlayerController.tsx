@@ -6,9 +6,11 @@ import { gameInput } from '../systems/InputManager';
 import { resolveObstacleVelocity } from '../physics/obstacleGuard';
 import {
   computeCameraRelativeMovement,
+  computeSafeCameraDistance,
   expDampAlpha,
   lerpAngle,
-  resolveCentralDelhiDistrict
+  resolveCentralDelhiDistrict,
+  stepHorizontalVelocity
 } from '../systems/movementMath';
 import { worldRuntime } from '../systems/worldRuntime';
 import { clampToWorldBounds, PLAYER_SPAWN } from '../world/worldData';
@@ -37,7 +39,12 @@ export function PlayerController() {
   const lastPromptRef = useRef<string | null>(null);
   const prevModeRef = useRef<'on-foot' | 'driving'>('on-foot');
   const moveSpeedRef = useRef(0);
+  const velXRef = useRef(0);
+  const velZRef = useRef(0);
   const groundedRef = useRef(true);
+  const wasGroundedRef = useRef(true);
+  const landingDipRef = useRef(0);
+  const smoothedCamDistRef = useRef(6.5);
 
   const screen = useGameStore((s) => s.screen);
   const sessionId = useGameStore((s) => s.sessionId);
@@ -57,6 +64,11 @@ export function PlayerController() {
     gameInput.clearKeys();
     gameInput.resetLookDelta();
     moveSpeedRef.current = 0;
+    velXRef.current = 0;
+    velZRef.current = 0;
+    wasGroundedRef.current = true;
+    landingDipRef.current = 0;
+    smoothedCamDistRef.current = 6.5;
     lastDistrictId.current = 'kartavya-path';
     lastPromptRef.current = null;
     prevModeRef.current = 'on-foot';
@@ -86,6 +98,11 @@ export function PlayerController() {
     if (mode === 'driving' && prevModeRef.current === 'on-foot') {
       // Park player collider safely out of the way while inside the car
       moveSpeedRef.current = 0;
+    velXRef.current = 0;
+    velZRef.current = 0;
+    wasGroundedRef.current = true;
+    landingDipRef.current = 0;
+    smoothedCamDistRef.current = 6.5;
       if (lastSprintState.current) {
         lastSprintState.current = false;
         setSprinting(false);
@@ -256,12 +273,29 @@ export function PlayerController() {
       }
     }
 
-    moveSpeedRef.current = Math.hypot(vx, vz);
+    const stepped = stepHorizontalVelocity(
+      velXRef.current,
+      velZRef.current,
+      vx,
+      vz,
+      isGrounded,
+      delta
+    );
+    velXRef.current = stepped.vx;
+    velZRef.current = stepped.vz;
+
+    if (!wasGroundedRef.current && isGrounded && currentVel.y < -2.5) {
+      landingDipRef.current = Math.min(0.14, Math.abs(currentVel.y) * 0.015);
+    }
+    wasGroundedRef.current = isGrounded;
+    landingDipRef.current *= Math.exp(-14 * delta);
+
+    moveSpeedRef.current = Math.hypot(stepped.vx, stepped.vz);
     groundedRef.current = isGrounded;
     worldRuntime.playerGrounded = isGrounded;
     const nextVy = input.jump && isGrounded ? JUMP_VELOCITY : currentVel.y;
 
-    body.setLinvel({ x: vx, y: nextVy, z: vz }, true);
+    body.setLinvel({ x: stepped.vx, y: nextVy, z: stepped.vz }, true);
 
     const isActivelySprinting = input.sprint && move.speed > 0;
     if (isActivelySprinting !== lastSprintState.current) {
@@ -276,6 +310,9 @@ export function PlayerController() {
         expDampAlpha(12, delta)
       );
       characterMeshRef.current.rotation.y = characterYawRef.current;
+      characterMeshRef.current.position.y = -landingDipRef.current;
+    } else if (characterMeshRef.current) {
+      characterMeshRef.current.position.y = -landingDipRef.current;
     }
 
     // Update district indicator when player crosses zone boundaries
@@ -285,19 +322,40 @@ export function PlayerController() {
       setDistrict(district.id, district.label);
     }
 
-    // Position third-person camera behind and slightly above the player
-    const dist = cameraDistanceRef.current;
-    const horizDist = Math.cos(cameraPitchRef.current) * dist;
-    const vertDist = Math.sin(cameraPitchRef.current) * dist;
+    // Position third-person camera behind and slightly above the player, avoiding wall clipping
+    const pivotY = pos.y + 0.9;
+    const desiredDist = cameraDistanceRef.current;
+    const cosPitch = Math.cos(cameraPitchRef.current);
+    const sinPitch = Math.sin(cameraPitchRef.current);
+    const dirCamX = Math.sin(cameraYawRef.current) * cosPitch;
+    const dirCamY = sinPitch;
+    const dirCamZ = Math.cos(cameraYawRef.current) * cosPitch;
+
+    const camRay = new rapier.Ray(
+      { x: pos.x + dirCamX * 0.45, y: pivotY + dirCamY * 0.45, z: pos.z + dirCamZ * 0.45 },
+      { x: dirCamX, y: dirCamY, z: dirCamZ }
+    );
+    const camHit = world.castRay(camRay, desiredDist, true);
+    const targetDist = computeSafeCameraDistance(
+      desiredDist,
+      camHit ? camHit.timeOfImpact + 0.45 : null,
+      1.6,
+      0.35
+    );
+    smoothedCamDistRef.current = THREE.MathUtils.lerp(
+      smoothedCamDistRef.current,
+      targetDist,
+      expDampAlpha(16, delta)
+    );
 
     desiredCameraPos.set(
-      pos.x + Math.sin(cameraYawRef.current) * horizDist,
-      Math.max(0.65, pos.y + 1.1 + vertDist),
-      pos.z + Math.cos(cameraYawRef.current) * horizDist
+      pos.x + dirCamX * smoothedCamDistRef.current,
+      Math.max(0.65, pivotY + 0.2 + dirCamY * smoothedCamDistRef.current),
+      pos.z + dirCamZ * smoothedCamDistRef.current
     );
 
     camera.position.lerp(desiredCameraPos, expDampAlpha(14 * cameraSensitivity, delta));
-    cameraLookTarget.set(pos.x, pos.y + 0.9, pos.z);
+    cameraLookTarget.set(pos.x, pivotY, pos.z);
     camera.lookAt(cameraLookTarget);
   });
 

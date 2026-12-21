@@ -72,6 +72,7 @@ class DelhiAudioManager {
 
   private fallbackTimer: number | null = null;
   private fallbackStep = 0;
+  private lastCollisionMs = 0;
   private onAutoplayStateChange: ((blocked: boolean) => void) | null = null;
 
   setAutoplayListener(cb: ((blocked: boolean) => void) | null): void {
@@ -500,6 +501,28 @@ class DelhiAudioManager {
       this.fallbackTimer = window.setTimeout(tick, 140);
     };
     this.fallbackTimer = window.setTimeout(tick, 140);
+  }
+
+  playCollision(intensity: number): void {
+    if (!this.ctx || !this.sfxGain || this.isMuted || this.isPaused) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this.lastCollisionMs < 220) return;
+    this.lastCollisionMs = nowMs;
+
+    const clamped = Math.min(1, Math.max(0.15, intensity));
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(95 + clamped * 35, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.16);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.26 * clamped, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
   }
 
   private playTone(

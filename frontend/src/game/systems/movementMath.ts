@@ -83,6 +83,42 @@ export function lerpAngle(current: number, target: number, alpha: number): numbe
   return current + diff * Math.min(1, Math.max(0, alpha));
 }
 
+/**
+ * Smoothly accelerates/decelerates horizontal player velocity with reduced air-control authority.
+ */
+export function stepHorizontalVelocity(
+  currentVx: number,
+  currentVz: number,
+  targetVx: number,
+  targetVz: number,
+  grounded: boolean,
+  dt: number
+): { vx: number; vz: number } {
+  const targetSpeed = Math.hypot(targetVx, targetVz);
+  const rate = !grounded ? 3.8 : targetSpeed > 0.05 ? 14 : 11;
+  const alpha = expDampAlpha(rate, dt);
+  const vx = currentVx + (targetVx - currentVx) * alpha;
+  const vz = currentVz + (targetVz - currentVz) * alpha;
+
+  if (targetSpeed < 0.05 && Math.hypot(vx, vz) < 0.04) {
+    return { vx: 0, vz: 0 };
+  }
+  return { vx, vz };
+}
+
+/**
+ * Clamps third-person camera distance against wall/building raycast hits to avoid clipping.
+ */
+export function computeSafeCameraDistance(
+  desiredDist: number,
+  hitDist: number | null,
+  minDist = 1.4,
+  wallMargin = 0.35
+): number {
+  if (hitDist === null) return desiredDist;
+  return Math.max(minDist, Math.min(desiredDist, hitDist - wallMargin));
+}
+
 const COMPASS_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 
 /**

@@ -71,10 +71,11 @@ export function stepArcadeVehicle(
   const steerAlpha = 1 - Math.exp(-steerResponse * Math.max(0, dt));
   const steerAngle = currentSteerAngle + (targetSteer * maxSteer - currentSteerAngle) * steerAlpha;
 
-  // Turning rate scales with speed so stationary vehicles don't spin in place
+  // Turning rate scales with speed and gently damps at high speed for planted highway control
   const speedFactor = Math.min(1, Math.abs(speed) / 6);
+  const highSpeedDamp = 1 / (1 + Math.abs(speed) * 0.032);
   const directionSign = speed >= 0 ? 1 : -1;
-  const turnRate = steerAngle * turnFactor * speedFactor * directionSign;
+  const turnRate = steerAngle * turnFactor * speedFactor * highSpeedDamp * directionSign;
   const yaw = currentYaw + turnRate * dt;
 
   const forwardX = -Math.sin(yaw);
