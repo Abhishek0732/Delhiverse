@@ -145,4 +145,26 @@ describe('gameStore menu, pause, settings & mission progression', () => {
     expect(useGameStore.getState().vehiclePaintMap.bus).toBe('#1d4ed8');
     expect(useGameStore.getState().garageRevision).toBeGreaterThan(0);
   });
+
+  it('supports Explore Delhi free-roam, world readiness, waypoints, and vehicle RPM telemetry', () => {
+    useGameStore.getState().exploreDelhi();
+    expect(useGameStore.getState().screen).toBe('playing');
+    expect(useGameStore.getState().skipAutoMission).toBe(true);
+    expect(useGameStore.getState().isLoadingTransition).toBe(true);
+
+    useGameStore.getState().setWorldReady(100, true);
+    expect(useGameStore.getState().worldReady).toBe(true);
+    expect(useGameStore.getState().loadingProgress).toBe(100);
+
+    useGameStore.getState().clearLoadingTransition();
+    expect(useGameStore.getState().isLoadingTransition).toBe(false);
+
+    useGameStore.getState().setCustomWaypoint({ label: 'India Gate', pos: [0, 0, -95] });
+    expect(useGameStore.getState().customWaypoint?.label).toBe('India Gate');
+
+    useGameStore.getState().setVehicleTelemetry(48, false, '3', 74);
+    expect(useGameStore.getState().speedKmh).toBe(48);
+    expect(useGameStore.getState().vehicleGear).toBe('3');
+    expect(useGameStore.getState().vehicleRpm).toBe(74);
+  });
 });

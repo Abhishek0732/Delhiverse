@@ -129,6 +129,35 @@ export function computeVehicleGear(
 }
 
 /**
+ * Computes normalized engine RPM [0.14..1.0] from actual speed, active gear band, and throttle.
+ */
+export function computeEngineRpmRatio(
+  forwardSpeed: number,
+  maxForwardSpeed: number,
+  gear: VehicleGear,
+  throttling: boolean
+): number {
+  if (gear === 'P' || gear === 'N') {
+    return throttling ? 0.38 : 0.14;
+  }
+  const absRatio = Math.min(1, Math.abs(forwardSpeed) / Math.max(1, maxForwardSpeed));
+  if (gear === 'R') {
+    return Math.min(1, 0.22 + absRatio * 1.4 + (throttling ? 0.12 : 0));
+  }
+  const bands: Record<'1' | '2' | '3' | '4' | '5', [number, number]> = {
+    '1': [0, 0.22],
+    '2': [0.22, 0.45],
+    '3': [0.45, 0.68],
+    '4': [0.68, 0.88],
+    '5': [0.88, 1.0]
+  };
+  const [low, high] = bands[gear];
+  const inGear = Math.min(1, Math.max(0, (absRatio - low) / Math.max(0.01, high - low)));
+  const baseRpm = 0.28 + inGear * 0.62 + (throttling ? 0.1 : 0);
+  return Math.min(1, Math.max(0.14, baseRpm));
+}
+
+/**
  * Computes a safe on-foot exit position beside the driver's left door.
  */
 export function computeVehicleExitPosition(

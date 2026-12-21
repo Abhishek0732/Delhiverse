@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeEngineRpmRatio,
   computeVehicleExitCandidates,
   computeVehicleExitPosition,
   computeVehicleGear,
@@ -99,5 +100,14 @@ describe('stepArcadeVehicle', () => {
     expect(Math.abs(handbrakeTurn.lateralSpeed)).toBeGreaterThan(
       Math.abs(normalTurn.lateralSpeed)
     );
+  });
+
+  it('computes realistic engine RPM across idle, gear bands, and reverse', () => {
+    expect(computeEngineRpmRatio(0, 28, 'N', false)).toBeCloseTo(0.14, 5);
+    expect(computeEngineRpmRatio(0, 28, 'P', true)).toBeCloseTo(0.38, 5);
+    const lowGear = computeEngineRpmRatio(5, 28, '1', true);
+    const upshift = computeEngineRpmRatio(7, 28, '2', false);
+    expect(lowGear).toBeGreaterThan(upshift);
+    expect(computeEngineRpmRatio(-5, 28, 'R', true)).toBeGreaterThan(0.4);
   });
 });

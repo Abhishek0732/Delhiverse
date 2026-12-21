@@ -45,6 +45,8 @@ export const worldRuntime = {
   vehicle: { x: 7, y: 0.9, z: 14, yaw: 0 } as RuntimeTransform,
   lastSafeVehicleTransform: { x: 7, y: 0.9, z: 14, yaw: 0 } as RuntimeTransform,
   vehicleSpeedMs: 0,
+  engineRpmRatio: 0.14,
+  physicsStepped: false,
   isVehicleOccupied: false,
   activeVehicleId: null as string | null,
   activeVehicleKind: 'cruiser' as VehicleKind,

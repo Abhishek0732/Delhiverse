@@ -17,6 +17,7 @@ import { clampToWorldBounds } from '../world/worldData';
 import { VEHICLE_SPECS } from './vehicleCatalog';
 import { VehicleMesh } from './VehicleMesh';
 import {
+  computeEngineRpmRatio,
   computeVehicleExitCandidates,
   computeVehicleGear,
   stepArcadeVehicle
@@ -52,7 +53,7 @@ function ActiveVehicleBody() {
   const smoothedCamDistRef = useRef(spec.cameraDist);
   const collisionJoltRef = useRef(0);
   const lastLookTimeRef = useRef(0);
-  const lastTelemetryRef = useRef({ time: 0, kmh: -1, brake: false, gear: 'N' });
+  const lastTelemetryRef = useRef({ time: 0, kmh: -1, brake: false, gear: 'N', rpm: 14 });
   const lastDistrictIdRef = useRef('kartavya-path');
 
   const [lightState, setLightState] = useState<{
@@ -366,11 +367,21 @@ function ActiveVehicleBody() {
     }
 
     // Update speed-responsive engine & tire audio (including lateral slip scrub)
+    const elapsed = clock.getElapsedTime();
+    const gear = computeVehicleGear(nextSpeed, spec.maxForwardSpeed, input.jump, input.backward);
+    const rpmRatio = computeEngineRpmRatio(
+      nextSpeed,
+      spec.maxForwardSpeed,
+      gear,
+      input.forward || input.backward
+    );
+    worldRuntime.engineRpmRatio = rpmRatio;
+
     const speedRatio = Math.abs(nextSpeed) / spec.maxForwardSpeed;
     const isBraking =
       input.jump || (input.backward && nextSpeed > 0.4) || (input.forward && nextSpeed < -0.4);
     const slipRatio = Math.min(0.85, Math.abs(lateralSpeedRef.current) / 5.5);
-    audioManager.updateEngine(spec.kind, speedRatio, input.forward || input.backward);
+    audioManager.updateEngine(spec.kind, rpmRatio, input.forward || input.backward);
     audioManager.updateTireSound(
       speedRatio,
       isBraking,
@@ -378,8 +389,6 @@ function ActiveVehicleBody() {
     );
 
     // Update brake/reverse lights & turn indicators only when visual state changes
-    const elapsed = clock.getElapsedTime();
-    const gear = computeVehicleGear(nextSpeed, spec.maxForwardSpeed, input.jump, input.backward);
     const isReversing = gear === 'R';
     const turnSignal: -1 | 0 | 1 =
       input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0;
@@ -394,8 +403,9 @@ function ActiveVehicleBody() {
       setLightState({ braking: isBraking, reversing: isReversing, turnSignal, blink });
     }
 
-    // Throttled HUD telemetry (km/h, brake, gear) & gear-shift audio cue
+    // Throttled HUD telemetry (km/h, brake, gear, real RPM) & gear-shift audio cue
     const kmh = Math.round(Math.abs(nextSpeed) * 3.6);
+    const rpmPct = Math.round(rpmRatio * 100);
     if (gear !== lastTelemetryRef.current.gear && lastTelemetryRef.current.gear !== 'N') {
       audioManager.playGearShift();
     }
@@ -403,10 +413,11 @@ function ActiveVehicleBody() {
       elapsed - lastTelemetryRef.current.time > 0.08 &&
       (kmh !== lastTelemetryRef.current.kmh ||
         isBraking !== lastTelemetryRef.current.brake ||
-        gear !== lastTelemetryRef.current.gear)
+        gear !== lastTelemetryRef.current.gear ||
+        Math.abs(rpmPct - lastTelemetryRef.current.rpm) >= 3)
     ) {
-      lastTelemetryRef.current = { time: elapsed, kmh, brake: isBraking, gear };
-      setVehicleTelemetry(kmh, isBraking, gear);
+      lastTelemetryRef.current = { time: elapsed, kmh, brake: isBraking, gear, rpm: rpmPct };
+      setVehicleTelemetry(kmh, isBraking, gear, rpmPct);
     }
 
     // Update district discovery while driving

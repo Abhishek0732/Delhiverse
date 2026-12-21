@@ -5,6 +5,7 @@ import { useGameStore } from '../../stores/gameStore';
 import { HumanCharacter } from '../player/HumanCharacter';
 import { worldRuntime } from '../systems/worldRuntime';
 import {
+  CENTRAL_DELHI_MISSIONS,
   isCheckpointSatisfied,
   isWithinCheckpoint,
   selectNextMission
@@ -21,9 +22,12 @@ export function MissionManager() {
   const skipAutoMission = useGameStore((s) => s.skipAutoMission);
   const mode = useGameStore((s) => s.mode);
   const activeMission = useGameStore((s) => s.activeMission);
+  const customWaypoint = useGameStore((s) => s.customWaypoint);
   const completedMissionIds = useGameStore((s) => s.completedMissionIds);
   const isPaused = useGameStore((s) => s.isPaused);
   const startMission = useGameStore((s) => s.startMission);
+  const setCustomWaypoint = useGameStore((s) => s.setCustomWaypoint);
+  const showStatusBanner = useGameStore((s) => s.showStatusBanner);
   const advanceMissionCheckpoint = useGameStore((s) => s.advanceMissionCheckpoint);
   const completeActiveMission = useGameStore((s) => s.completeActiveMission);
   const failActiveMission = useGameStore((s) => s.failActiveMission);
@@ -42,7 +46,31 @@ export function MissionManager() {
   }, [screen, sessionId, skipAutoMission, activeMission, completedMissionIds, startMission]);
 
   useFrame(({ clock }) => {
-    if (screen !== 'playing' || !activeMission || isPaused) return;
+    if (screen !== 'playing' || isPaused) return;
+
+    if (
+      customWaypoint &&
+      isWithinCheckpoint(worldRuntime.player.x, worldRuntime.player.z, customWaypoint.pos, 10)
+    ) {
+      setCustomWaypoint(null);
+      showStatusBanner('Arrived at Waypoint');
+    }
+
+    if (!activeMission) {
+      const nearby = CENTRAL_DELHI_MISSIONS.find(
+        (m) =>
+          !completedMissionIds.includes(m.id) &&
+          isWithinCheckpoint(worldRuntime.player.x, worldRuntime.player.z, m.startPos, 11)
+      );
+      if (nearby && !stopHintShownRef.current) {
+        stopHintShownRef.current = true;
+        setInteractionPrompt(`Mission Nearby: ${nearby.title} (M / Missions)`);
+      } else if (!nearby && stopHintShownRef.current) {
+        stopHintShownRef.current = false;
+        setInteractionPrompt(null);
+      }
+      return;
+    }
 
     const t = clock.getElapsedTime();
     if (ringRef.current) {
@@ -112,37 +140,65 @@ export function MissionManager() {
     }
   });
 
-  if (!activeMission) return null;
-
-  const [tx, , tz] = activeMission.targetPos;
-  const nextCheckpoint = activeMission.checkpoints[activeMission.currentCheckpointIdx + 1];
-  const showWaitingPassenger =
-    activeMission.type === 'passenger-drop' && activeMission.currentCheckpointIdx === 0;
+  if (!activeMission && !customWaypoint) return null;
 
   return (
     <group>
-      <group position={[tx, 0.08, tz]}>
-        {showWaitingPassenger && (
-          <group ref={passengerRef} position={[3.2, 0.84, 1.8]} rotation={[0, -Math.PI / 4, 0]}>
-            <HumanCharacter
-              shirtColor="#f59e0b"
-              pantsColor="#1e293b"
-              skinColor="#b97b4b"
-              showBackpack
-              constantSpeed={0}
+      {customWaypoint && (
+        <group position={[customWaypoint.pos[0], 0.08, customWaypoint.pos[2]]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[4.5, 5.6, 32]} />
+            <meshStandardMaterial
+              color="#2dd4bf"
+              emissive="#2dd4bf"
+              emissiveIntensity={1.6}
+              side={THREE.DoubleSide}
             />
-          </group>
-        )}
-        {/* Ground checkpoint ring */}
-        <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[6.4, 7.8, 36]} />
-          <meshStandardMaterial
-            color="#f59e0b"
-            emissive="#f59e0b"
-            emissiveIntensity={1.6}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
+          </mesh>
+          <mesh position={[0, 12, 0]}>
+            <cylinderGeometry args={[0.35, 1.0, 24, 14, 1, true]} />
+            <meshStandardMaterial
+              color="#5eead4"
+              emissive="#2dd4bf"
+              emissiveIntensity={1.3}
+              transparent
+              opacity={0.28}
+              side={THREE.DoubleSide}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      )}
+      {activeMission && (() => {
+        const [tx, , tz] = activeMission.targetPos;
+        const nextCheckpoint = activeMission.checkpoints[activeMission.currentCheckpointIdx + 1];
+        const showWaitingPassenger =
+          activeMission.type === 'passenger-drop' && activeMission.currentCheckpointIdx === 0;
+
+        return (
+          <>
+            <group position={[tx, 0.08, tz]}>
+              {showWaitingPassenger && (
+                <group ref={passengerRef} position={[3.2, 0.84, 1.8]} rotation={[0, -Math.PI / 4, 0]}>
+                  <HumanCharacter
+                    shirtColor="#f59e0b"
+                    pantsColor="#1e293b"
+                    skinColor="#b97b4b"
+                    showBackpack
+                    constantSpeed={0}
+                  />
+                </group>
+              )}
+              {/* Ground checkpoint ring */}
+              <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[6.4, 7.8, 36]} />
+                <meshStandardMaterial
+                  color="#f59e0b"
+                  emissive="#f59e0b"
+                  emissiveIntensity={1.6}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
 
         {/* Vertical translucent guide beam */}
         <mesh ref={beaconRef} position={[0, 14, 0]}>
@@ -176,6 +232,9 @@ export function MissionManager() {
           />
         </mesh>
       )}
+          </>
+        );
+      })()}
     </group>
   );
 }

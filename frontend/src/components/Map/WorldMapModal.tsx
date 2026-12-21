@@ -53,134 +53,165 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(
     activeMission?.id ?? null
   );
+  const [routeDistanceM, setRouteDistanceM] = useState<number | null>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
+    let rafId = 0;
+    const draw = () => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx) {
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.fillStyle = '#111010';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.fillStyle = '#111010';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        const scaleX = CANVAS_W / (MAX_X - MIN_X);
+        const scaleZ = CANVAS_H / (MAX_Z - MIN_Z);
 
-    const scaleX = CANVAS_W / (MAX_X - MIN_X);
-    const scaleZ = CANVAS_H / (MAX_Z - MIN_Z);
+        // Subtle coordinate grid
+        ctx.strokeStyle = 'rgba(234, 179, 100, 0.06)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < CANVAS_W; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, CANVAS_H);
+          ctx.stroke();
+        }
+        for (let y = 0; y < CANVAS_H; y += 64) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(CANVAS_W, y);
+          ctx.stroke();
+        }
 
-    // Subtle coordinate grid
-    ctx.strokeStyle = 'rgba(234, 179, 100, 0.06)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < CANVAS_W; x += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, CANVAS_H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < CANVAS_H; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(CANVAS_W, y);
-      ctx.stroke();
-    }
+        // Yamuna River
+        const [ryx, ryz] = worldToMap(166, MIN_Z);
+        ctx.fillStyle = '#1b3f4e';
+        ctx.fillRect(ryx, ryz, 60 * scaleX, (MAX_Z - MIN_Z) * scaleZ);
 
-    // Yamuna River
-    const [ryx, ryz] = worldToMap(166, MIN_Z);
-    ctx.fillStyle = '#1b3f4e';
-    ctx.fillRect(ryx, ryz, 60 * scaleX, (MAX_Z - MIN_Z) * scaleZ);
+        // Roads
+        ctx.fillStyle = '#3a3f4a';
+        for (const road of ROAD_SEGMENTS) {
+          const [rx, rz] = worldToMap(road.x - road.width / 2, road.z - road.length / 2);
+          ctx.fillRect(rx, rz, road.width * scaleX, road.length * scaleZ);
+        }
 
-    // Roads
-    ctx.fillStyle = '#3a3f4a';
-    for (const road of ROAD_SEGMENTS) {
-      const [rx, rz] = worldToMap(road.x - road.width / 2, road.z - road.length / 2);
-      ctx.fillRect(rx, rz, road.width * scaleX, road.length * scaleZ);
-    }
-
-    // India Gate Roundabout
-    const [igx, igz] = worldToMap(INDIA_GATE_ROUNDABOUT.x, INDIA_GATE_ROUNDABOUT.z);
-    ctx.beginPath();
-    ctx.ellipse(
-      igx,
-      igz,
-      INDIA_GATE_ROUNDABOUT.outerRadius * scaleX,
-      INDIA_GATE_ROUNDABOUT.outerRadius * scaleZ,
-      0,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-
-    // Bus Stop Shelters
-    ctx.fillStyle = '#dc2626';
-    for (const stop of BUS_STOP_SHELTERS) {
-      const [sx, sz] = worldToMap(stop.pos[0], stop.pos[2]);
-      ctx.fillRect(sx - 2.5, sz - 2.5, 5, 5);
-    }
-
-    // Landmarks + Labels
-    ctx.font = '600 11px system-ui, sans-serif';
-    for (const lm of LANDMARKS) {
-      const [lx, lz] = worldToMap(lm.x, lm.z);
-      ctx.fillStyle = lm.color;
-      ctx.beginPath();
-      ctx.arc(lx, lz, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(245, 241, 234, 0.88)';
-      ctx.fillText(lm.label, lx + 7, lz + 4);
-    }
-
-    // Mission Start Markers
-    for (const m of CENTRAL_DELHI_MISSIONS) {
-      const [mx, mz] = worldToMap(m.startPos[0], m.startPos[2]);
-      const isSelected = m.id === selectedMissionId || m.id === activeMission?.id;
-      ctx.fillStyle = isSelected ? '#fbbf24' : 'rgba(251, 191, 36, 0.55)';
-      ctx.beginPath();
-      ctx.arc(mx, mz, isSelected ? 6 : 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Route guidance to custom waypoint or active mission
-    const routeTarget = customWaypoint
-      ? customWaypoint.pos
-      : activeMission
-        ? activeMission.targetPos
-        : null;
-    if (routeTarget) {
-      const route = findRoadRoute(
-        worldRuntime.player.x,
-        worldRuntime.player.z,
-        routeTarget[0],
-        routeTarget[2]
-      );
-      if (route.length >= 2) {
-        ctx.save();
-        ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#38bdf8';
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([6, 4]);
+        // India Gate Roundabout
+        const [igx, igz] = worldToMap(INDIA_GATE_ROUNDABOUT.x, INDIA_GATE_ROUNDABOUT.z);
         ctx.beginPath();
-        route.forEach(([rx, rz], idx) => {
-          const [cx, cy] = worldToMap(rx, rz);
-          if (idx === 0) ctx.moveTo(cx, cy);
-          else ctx.lineTo(cx, cy);
-        });
+        ctx.ellipse(
+          igx,
+          igz,
+          INDIA_GATE_ROUNDABOUT.outerRadius * scaleX,
+          INDIA_GATE_ROUNDABOUT.outerRadius * scaleZ,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        // Bus Stop Shelters
+        ctx.fillStyle = '#dc2626';
+        for (const stop of BUS_STOP_SHELTERS) {
+          const [sx, sz] = worldToMap(stop.pos[0], stop.pos[2]);
+          ctx.fillRect(sx - 2.5, sz - 2.5, 5, 5);
+        }
+
+        // Landmarks + Labels
+        ctx.font = '600 11px system-ui, sans-serif';
+        for (const lm of LANDMARKS) {
+          const [lx, lz] = worldToMap(lm.x, lm.z);
+          ctx.fillStyle = lm.color;
+          ctx.beginPath();
+          ctx.arc(lx, lz, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(245, 241, 234, 0.88)';
+          ctx.fillText(lm.label, lx + 7, lz + 4);
+        }
+
+        // Live Traffic Blips
+        for (const blip of worldRuntime.trafficBlips) {
+          if (!blip) continue;
+          const [bx, bz] = worldToMap(blip.x, blip.z);
+          ctx.fillStyle = blip.parked ? '#facc15' : 'rgba(148, 163, 184, 0.8)';
+          ctx.fillRect(bx - 1.8, bz - 1.8, 3.6, 3.6);
+        }
+
+        // Mission Start Markers
+        for (const m of CENTRAL_DELHI_MISSIONS) {
+          const [mx, mz] = worldToMap(m.startPos[0], m.startPos[2]);
+          const isSelected = m.id === selectedMissionId || m.id === activeMission?.id;
+          ctx.fillStyle = isSelected ? '#fbbf24' : 'rgba(251, 191, 36, 0.55)';
+          ctx.beginPath();
+          ctx.arc(mx, mz, isSelected ? 6 : 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Route guidance to custom waypoint or active mission
+        const routeTarget = customWaypoint
+          ? customWaypoint.pos
+          : activeMission
+            ? activeMission.targetPos
+            : null;
+        if (routeTarget) {
+          const distM = Math.round(
+            Math.hypot(routeTarget[0] - worldRuntime.player.x, routeTarget[2] - worldRuntime.player.z)
+          );
+          setRouteDistanceM((prev) => (prev === distM ? prev : distM));
+
+          const route = findRoadRoute(
+            worldRuntime.player.x,
+            worldRuntime.player.z,
+            routeTarget[0],
+            routeTarget[2]
+          );
+          if (route.length >= 2) {
+            ctx.save();
+            ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            route.forEach(([rx, rz], idx) => {
+              const [cx, cy] = worldToMap(rx, rz);
+              if (idx === 0) ctx.moveTo(cx, cy);
+              else ctx.lineTo(cx, cy);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+          const [tx, tz] = worldToMap(routeTarget[0], routeTarget[2]);
+          ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#fbbf24';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(tx, tz, 8, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          setRouteDistanceM((prev) => (prev === null ? prev : null));
+        }
+
+        // Directional Player Heading Arrow
+        const [px, py] = worldToMap(worldRuntime.player.x, worldRuntime.player.z);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(-worldRuntime.player.yaw);
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(5, 5.5);
+        ctx.lineTo(0, 2.5);
+        ctx.lineTo(-5, 5.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0d0c0b';
+        ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.restore();
       }
-      const [tx, tz] = worldToMap(routeTarget[0], routeTarget[2]);
-      ctx.strokeStyle = customWaypoint ? '#2dd4bf' : '#fbbf24';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(tx, tz, 8, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+      rafId = requestAnimationFrame(draw);
+    };
 
-    // Player Marker
-    const [px, py] = worldToMap(worldRuntime.player.x, worldRuntime.player.z);
-    ctx.fillStyle = '#4ade80';
-    ctx.beginPath();
-    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0d0c0b';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
   }, [activeMission, customWaypoint, selectedMissionId]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -225,10 +256,10 @@ export function WorldMapModal({ onBack }: { onBack: () => void }) {
           <div className="hud-eyebrow">ACTIVE NAVIGATION</div>
           <p className="menu-body-copy" style={{ margin: '6px 0 12px' }}>
             {customWaypoint
-              ? `Routing to ${customWaypoint.label}`
+              ? `Routing to ${customWaypoint.label}${routeDistanceM !== null ? ` • ${routeDistanceM}m` : ''}`
               : activeMission
-                ? `Active Mission: ${activeMission.targetLabel}`
-                : 'Click anywhere on the map to drop a navigation waypoint.'}
+                ? `Active Mission: ${activeMission.targetLabel}${routeDistanceM !== null ? ` • ${routeDistanceM}m` : ''}`
+                : 'Click or tap anywhere on the map to drop a navigation waypoint.'}
           </p>
           {customWaypoint && (
             <GameButton variant="ghost" onClick={() => setCustomWaypoint(null)}>

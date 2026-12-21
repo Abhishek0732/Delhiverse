@@ -11,37 +11,36 @@ const DELHI_TIPS = [
 
 export function LoadingOverlay() {
   const isLoading = useGameStore((s) => s.isLoadingTransition);
+  const loadingProgress = useGameStore((s) => s.loadingProgress);
+  const worldReady = useGameStore((s) => s.worldReady);
   const locationLabel = useGameStore((s) => s.loadingLocationLabel);
   const clearLoadingTransition = useGameStore((s) => s.clearLoadingTransition);
-  const [progress, setProgress] = useState(12);
   const [tipIndex, setTipIndex] = useState(0);
 
   useEffect(() => {
-    if (!isLoading) {
-      setProgress(12);
-      return;
-    }
+    if (!isLoading) return;
     setTipIndex(Math.floor(Math.random() * DELHI_TIPS.length));
-    setProgress(24);
-    const t1 = window.setTimeout(() => setProgress(72), 160);
-    const t2 = window.setTimeout(() => setProgress(100), 420);
-    const t3 = window.setTimeout(() => clearLoadingTransition(), 680);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
-  }, [isLoading, clearLoadingTransition]);
+  }, [isLoading]);
+
+  useEffect(() => {
+    if (!isLoading || !worldReady) return;
+    const timer = window.setTimeout(() => clearLoadingTransition(), 280);
+    return () => window.clearTimeout(timer);
+  }, [isLoading, worldReady, clearLoadingTransition]);
 
   if (!isLoading) return null;
+
+  const pct = worldReady ? 100 : Math.max(25, loadingProgress);
 
   return (
     <div className="dv-loading-overlay" role="status" aria-label="Loading DelhiVerse">
       <div className="dv-loading-content">
-        <div className="hud-eyebrow">ENTERING DELHI NCR</div>
+        <div className="hud-eyebrow">
+          {worldReady ? 'WORLD READY • ENTERING DELHI NCR' : 'INITIALIZING 3D WORLD & PHYSICS'}
+        </div>
         <h2 className="dv-loading-location">{locationLabel}</h2>
         <div className="dv-loading-bar-track">
-          <div className="dv-loading-bar-fill" style={{ width: `${progress}%` }} />
+          <div className="dv-loading-bar-fill" style={{ width: `${pct}%` }} />
         </div>
         <p className="dv-loading-tip">{DELHI_TIPS[tipIndex]}</p>
       </div>

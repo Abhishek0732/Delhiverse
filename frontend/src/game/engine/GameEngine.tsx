@@ -23,8 +23,14 @@ export function GameEngine() {
   const effectivePaused = screen !== 'playing' || isPaused;
   const perfAccumRef = useRef(0);
   const audioAccumRef = useRef(0);
+  const worldReadyNotifiedRef = useRef(false);
 
   useFrame((_, delta) => {
+    if (!worldReadyNotifiedRef.current) {
+      worldReadyNotifiedRef.current = true;
+      worldRuntime.physicsStepped = true;
+      useGameStore.getState().setWorldReady(100, true);
+    }
     perfAccumRef.current += delta;
     if (perfAccumRef.current >= 0.5) {
       perfAccumRef.current = 0;

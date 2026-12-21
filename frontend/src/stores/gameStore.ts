@@ -84,6 +84,8 @@ interface GameState {
   hasSave: boolean;
   lastSavedAt: string | null;
   isLoadingTransition: boolean;
+  loadingProgress: number;
+  worldReady: boolean;
   loadingLocationLabel: string;
   skipAutoMission: boolean;
   customWaypoint: CustomWaypoint | null;
@@ -106,6 +108,7 @@ interface GameState {
   radioTrackIndex: number;
   speedKmh: number;
   vehicleGear: string;
+  vehicleRpm: number;
   cameraMode: VehicleCameraMode;
   selectedGarageVehicle: VehicleKind;
   vehiclePaintMap: Record<VehicleKind, string>;
@@ -122,6 +125,7 @@ interface GameState {
   missionBanner: string | null;
   startNewGame: () => void;
   exploreDelhi: () => void;
+  setWorldReady: (progress: number, ready: boolean) => void;
   clearLoadingTransition: () => void;
   setCustomWaypoint: (waypoint: CustomWaypoint | null) => void;
   continueSavedGame: () => Promise<boolean>;
@@ -154,7 +158,12 @@ interface GameState {
   setAudioBlocked: (blocked: boolean) => void;
   nextRadioTrack: () => void;
   setHonking: (honking: boolean) => void;
-  setVehicleTelemetry: (speedKmh: number, handbrakeActive: boolean, gear?: string) => void;
+  setVehicleTelemetry: (
+    speedKmh: number,
+    handbrakeActive: boolean,
+    gear?: string,
+    vehicleRpm?: number
+  ) => void;
   startMission: (mission: MissionDef) => void;
   advanceMissionCheckpoint: () => void;
   completeActiveMission: () => void;
@@ -237,6 +246,7 @@ function applySavedDataToStore(
     hasSave: true,
     lastSavedAt: data.savedAt,
     isLoadingTransition: true,
+    loadingProgress: worldRuntime.physicsStepped ? 90 : 35,
     loadingLocationLabel: district.label,
     skipAutoMission: true,
     customWaypoint: null,
@@ -271,6 +281,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   hasSave: hasSavedGame(),
   lastSavedAt: null,
   isLoadingTransition: false,
+  loadingProgress: 0,
+  worldReady: false,
   loadingLocationLabel: 'Kartavya Path — Central Delhi',
   skipAutoMission: false,
   customWaypoint: null,
@@ -293,6 +305,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   radioTrackIndex: 0,
   speedKmh: 0,
   vehicleGear: 'N',
+  vehicleRpm: 14,
   cameraMode: 'third-person',
   selectedGarageVehicle: 'cruiser',
   vehiclePaintMap: { ...DEFAULT_VEHICLE_PAINTS },
@@ -315,6 +328,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       menuSubpanel: 'none',
       sessionId: state.sessionId + 1,
       isLoadingTransition: true,
+      loadingProgress: worldRuntime.physicsStepped ? 90 : 35,
       loadingLocationLabel: 'Kartavya Path — Central Delhi',
       skipAutoMission: false,
       customWaypoint: null,
@@ -348,6 +362,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       menuSubpanel: 'none',
       sessionId: state.sessionId + 1,
       isLoadingTransition: true,
+      loadingProgress: worldRuntime.physicsStepped ? 90 : 35,
       loadingLocationLabel: 'India Gate & Kartavya Path — Free Roam',
       skipAutoMission: true,
       customWaypoint: null,
@@ -369,6 +384,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       missionBanner: 'Free Exploration Mode — Tap/Press M anytime for Missions'
     }));
   },
+  setWorldReady: (loadingProgress, worldReady) => set({ loadingProgress, worldReady }),
   clearLoadingTransition: () => set({ isLoadingTransition: false }),
   setCustomWaypoint: (customWaypoint) => set({ customWaypoint }),
   continueSavedGame: async () => {
@@ -644,8 +660,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   setAudioBlocked: (isAudioBlocked) => set({ isAudioBlocked }),
   nextRadioTrack: () => set((state) => ({ radioTrackIndex: (state.radioTrackIndex + 1) % 3 })),
   setHonking: (isHonking) => set({ isHonking }),
-  setVehicleTelemetry: (speedKmh, handbrakeActive, vehicleGear = 'N') =>
-    set({ speedKmh, handbrakeActive, vehicleGear }),
+  setVehicleTelemetry: (speedKmh, handbrakeActive, vehicleGear = 'N', vehicleRpm = 14) =>
+    set({ speedKmh, handbrakeActive, vehicleGear, vehicleRpm }),
   startMission: (mission) => {
     const first = mission.checkpoints[0];
     set({

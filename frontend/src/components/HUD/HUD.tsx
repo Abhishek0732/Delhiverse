@@ -60,6 +60,7 @@ export function HUD() {
   const radioTrackIndex = useGameStore((s) => s.radioTrackIndex);
   const speedKmh = useGameStore((s) => s.speedKmh);
   const vehicleGear = useGameStore((s) => s.vehicleGear);
+  const vehicleRpm = useGameStore((s) => s.vehicleRpm);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const handbrakeActive = useGameStore((s) => s.handbrakeActive);
   const isHonking = useGameStore((s) => s.isHonking);
@@ -82,6 +83,7 @@ export function HUD() {
 
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
   const [compass, setCompass] = useState(() => computeCompassHeading(worldRuntime.camera.yaw));
+  const [destDistanceM, setDestDistanceM] = useState<number | null>(null);
   const [deviceCaps, setDeviceCaps] = useState(() => detectDeviceCapabilities());
   const [portraitDismissed, setPortraitDismissed] = useState(false);
 
@@ -137,7 +139,7 @@ export function HUD() {
     return () => window.clearInterval(id);
   }, [screen, activeMission, isPaused]);
 
-  // Sample compass heading at ~12 Hz while playing
+  // Sample compass heading & destination distance at ~12 Hz while playing
   useEffect(() => {
     if (screen !== 'playing' || isPaused) return;
     const updateCompass = () => {
@@ -145,11 +147,16 @@ export function HUD() {
       setCompass((prev) =>
         prev.degrees === next.degrees && prev.cardinal === next.cardinal ? prev : next
       );
+      const goal = activeMission?.targetPos ?? customWaypoint?.pos ?? null;
+      const dist = goal
+        ? Math.round(Math.hypot(goal[0] - worldRuntime.player.x, goal[2] - worldRuntime.player.z))
+        : null;
+      setDestDistanceM((prev) => (prev === dist ? prev : dist));
     };
     updateCompass();
     const id = window.setInterval(updateCompass, 85);
     return () => window.clearInterval(id);
-  }, [screen, isPaused]);
+  }, [screen, isPaused, activeMission, customWaypoint]);
 
   // Sample debug telemetry at 10 Hz only when the F3 debug panel is enabled
   useEffect(() => {
@@ -215,14 +222,15 @@ export function HUD() {
               <div className="hud-mission-desc">{activeMission.description}</div>
               <div className="hud-mission-target">
                 Target: <strong>{activeMission.targetLabel}</strong>
-                {activeMission.requireStop ? ' (Stop inside)' : ''} • Reward: ₹
+                {destDistanceM !== null ? ` (${destDistanceM}m)` : ''}
+                {activeMission.requireStop ? ' • Stop inside' : ''} • ₹
                 {activeMission.rewardRupees}
               </div>
             </HudPanel>
           ) : customWaypoint ? (
             <HudPanel className="hud-mission-card">
               <div className="hud-eyebrow" style={{ color: 'var(--dv-teal)' }}>
-                WAYPOINT ACTIVE
+                WAYPOINT{destDistanceM !== null ? ` • ${destDistanceM}m` : ''}
               </div>
               <div className="hud-mission-desc">{customWaypoint.label}</div>
             </HudPanel>
@@ -421,9 +429,7 @@ export function HUD() {
                 <div className="dv-rpm-track" aria-label="Engine RPM">
                   <div
                     className="dv-rpm-fill"
-                    style={{
-                      width: `${Math.min(100, Math.max(12, Math.round((speedKmh % 28) * 3.2 + 16)))}%`
-                    }}
+                    style={{ width: `${vehicleRpm}%` }}
                   />
                 </div>
                 <div className="hud-speed-unit">
