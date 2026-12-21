@@ -1,8 +1,8 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { getMarketSignTexture } from '../environment/proceduralTextures';
-import type { BusStopSpec, KioskSpec } from './worldData';
+import type { BusStopSpec, KioskSpec, ZebraCrossingSpec } from './worldData';
 
 /**
  * Shared geometries and materials for repeated Kartavya Path trees, streetlamps,
@@ -324,6 +324,93 @@ export function BusStopShelterRow({
           </mesh>
         </group>
       ))}
+    </group>
+  );
+}
+
+const ZEBRA_OFFSETS = [-9, -6, -3, 0, 3, 6, 9];
+
+/**
+ * Renders all Kartavya Path centerline dashes and zebra crossing stripes in 2 InstancedMesh draw calls.
+ */
+export function InstancedRoadMarkings({
+  zebraCrossings
+}: {
+  zebraCrossings: ZebraCrossingSpec[];
+}) {
+  const dashRef = useRef<THREE.InstancedMesh>(null);
+  const zebraRef = useRef<THREE.InstancedMesh>(null);
+
+  const dashPositions = useMemo(() => {
+    const pts: number[] = [];
+    for (let idx = 0; idx < 42; idx++) {
+      const z = -270 + idx * 10;
+      if ((z > -150 && z < -44) || (z > -24 && z < -6) || (z > 56 && z < 74)) continue;
+      pts.push(z);
+    }
+    return pts;
+  }, []);
+
+  const zebraCount = zebraCrossings.length * ZEBRA_OFFSETS.length;
+
+  const shared = useMemo(
+    () => ({
+      dashGeo: new THREE.PlaneGeometry(0.35, 4.5),
+      dashMat: new THREE.MeshStandardMaterial({ color: '#e8d8b0', roughness: 0.75 }),
+      zebraGeo: new THREE.PlaneGeometry(1.3, 3.4),
+      zebraMat: new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.78 })
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      shared.dashGeo.dispose();
+      shared.dashMat.dispose();
+      shared.zebraGeo.dispose();
+      shared.zebraMat.dispose();
+    };
+  }, [shared]);
+
+  useEffect(() => {
+    const dummy = new THREE.Object3D();
+    if (dashRef.current) {
+      dashPositions.forEach((z, i) => {
+        dummy.position.set(0, 0.03, z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.updateMatrix();
+        dashRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      dashRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    if (zebraRef.current) {
+      let idx = 0;
+      for (const zc of zebraCrossings) {
+        const cosY = Math.cos(zc.rotY);
+        const sinY = Math.sin(zc.rotY);
+        for (const offset of ZEBRA_OFFSETS) {
+          dummy.position.set(zc.pos[0] + offset * cosY, zc.pos[1], zc.pos[2] - offset * sinY);
+          dummy.rotation.set(-Math.PI / 2, 0, zc.rotY);
+          dummy.updateMatrix();
+          zebraRef.current.setMatrixAt(idx++, dummy.matrix);
+        }
+      }
+      zebraRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [dashPositions, zebraCrossings]);
+
+  return (
+    <group>
+      <instancedMesh
+        ref={dashRef}
+        args={[shared.dashGeo, shared.dashMat, dashPositions.length]}
+        receiveShadow
+      />
+      <instancedMesh
+        ref={zebraRef}
+        args={[shared.zebraGeo, shared.zebraMat, zebraCount]}
+      />
     </group>
   );
 }

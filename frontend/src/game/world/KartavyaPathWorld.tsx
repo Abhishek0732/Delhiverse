@@ -30,6 +30,7 @@ import {
 } from './worldData';
 import {
   BusStopShelterRow,
+  InstancedRoadMarkings,
   KartavyaCurbBorders,
   PromenadeBenchRow,
   PromenadeKioskRow,
@@ -184,35 +185,8 @@ export function KartavyaPathWorld() {
         );
       })}
 
-      {/* Dashed road lane centerline along Kartavya Path & Netaji Subhash Marg */}
-      {Array.from({ length: 42 }).map((_, idx) => {
-        const z = -270 + idx * 10;
-        if (
-          (z > -150 && z < -44) ||
-          (z > -24 && z < -6) ||
-          (z > 56 && z < 74)
-        ) {
-          return null;
-        }
-        return (
-          <mesh key={idx} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, z]} receiveShadow>
-            <planeGeometry args={[0.35, 4.5]} />
-            <meshStandardMaterial color="#e8d8b0" roughness={0.75} />
-          </mesh>
-        );
-      })}
-
-      {/* Zebra Crossings at Intersections & Approaches */}
-      {ZEBRA_CROSSINGS.map((zc, idx) => (
-        <group key={idx} position={zc.pos} rotation={[0, zc.rotY, 0]}>
-          {[-9, -6, -3, 0, 3, 6, 9].map((offset) => (
-            <mesh key={offset} rotation={[-Math.PI / 2, 0, 0]} position={[offset, 0, 0]}>
-              <planeGeometry args={[1.3, 3.4]} />
-              <meshStandardMaterial color="#f1f5f9" roughness={0.78} />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      {/* Instanced road lane centerline dashes & zebra crossings (2 draw calls total) */}
+      <InstancedRoadMarkings zebraCrossings={ZEBRA_CROSSINGS} />
 
       {/* Red sandstone walkways & granite curbs flanking Kartavya Path */}
       {[-16, 16].map((x) => (
