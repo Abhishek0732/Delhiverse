@@ -6,8 +6,10 @@ import { useGameStore } from '../../stores/gameStore';
 import { HumanCharacter } from '../player/HumanCharacter';
 import { worldRuntime } from '../systems/worldRuntime';
 import {
+  computePedestrianHornSpeedMultiplier,
   isPedestrianBlocked,
   NPC_ACTIVE_RADIUS,
+  NPC_NEAR_SIM_RADIUS,
   PEDESTRIAN_CAPS,
   shouldWaitAtCrossing
 } from './pedestrianSimulation';
@@ -16,7 +18,7 @@ interface PedestrianAgent {
   id: string;
   shirtColor: string;
   pantsColor: string;
-  kind: 'promenade' | 'plaza';
+  kind: 'promenade' | 'plaza' | 'district';
   x: number;
   z: number;
   dir: number;
@@ -71,15 +73,42 @@ function createPedestrians(): PedestrianAgent[] {
     });
   }
 
+  // District activity pedestrians: Delhi Metro commuters, Red Fort visitors, Noida Sector 18 shoppers
+  const districtDefs: Array<{ id: string; x: number; z: number; minZ: number; maxZ: number; speed: number }> = [
+    { id: 'metro-commuter-1', x: 114.5, z: -18, minZ: -32, maxZ: 6, speed: 1.55 },
+    { id: 'metro-commuter-2', x: 116.5, z: 2, minZ: -28, maxZ: 12, speed: 1.4 },
+    { id: 'redfort-visitor-1', x: 9.5, z: -232, minZ: -260, maxZ: -210, speed: 1.35 },
+    { id: 'redfort-visitor-2', x: -9.5, z: -248, minZ: -262, maxZ: -212, speed: 1.45 },
+    { id: 'noida-shopper-1', x: 266.5, z: -8, minZ: -30, maxZ: 24, speed: 1.5 }
+  ];
+  districtDefs.forEach((d, idx) => {
+    list.push({
+      id: d.id,
+      shirtColor: shirts[(idx + 1) % shirts.length],
+      pantsColor: pants[(idx + 2) % pants.length],
+      kind: 'district',
+      x: d.x,
+      z: d.z,
+      dir: idx % 2 === 0 ? 1 : -1,
+      minZ: d.minZ,
+      maxZ: d.maxZ,
+      angle: 0,
+      radius: 0,
+      speed: d.speed,
+      phase: idx * 1.3
+    });
+  });
+
   return list;
 }
 
 export function PedestrianSystem() {
   const peds = useMemo(() => createPedestrians(), []);
   const speedRefs = useMemo<Array<React.MutableRefObject<number>>>(
-    () => peds.map((p) => ({ current: p.kind === 'promenade' ? p.speed : 1.7 })),
+    () => peds.map((p) => ({ current: p.kind === 'plaza' ? 1.7 : p.speed })),
     [peds]
   );
+  const frameParityRef = useRef(0);
 
   const bodyRefs = useRef<Array<RapierRigidBody | null>>([]);
   const visualRefs = useRef<Array<THREE.Group | null>>([]);
@@ -92,9 +121,12 @@ export function PedestrianSystem() {
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
+    frameParityRef.current = (frameParityRef.current + 1) % 2;
     const maxActive = PEDESTRIAN_CAPS[trafficDensity];
     const playerX = worldRuntime.player.x;
     const playerZ = worldRuntime.player.z;
+    const vehX = worldRuntime.vehicle.x;
+    const vehZ = worldRuntime.vehicle.z;
 
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
@@ -123,9 +155,31 @@ export function PedestrianSystem() {
       if (visual) visual.visible = true;
       if (effectivePaused) continue;
 
-      if (p.kind === 'promenade') {
-        const waitingSignal = shouldWaitAtCrossing(p.z, p.dir, worldRuntime.signalPhase);
-        let blockedByVehicle = isPedestrianBlocked(p.x, p.z, p.dir, playerX, playerZ);
+      const isNear = distToPlayer <= NPC_NEAR_SIM_RADIUS;
+      if (!isNear && frameParityRef.current !== i % 2) continue;
+      const stepDt = isNear ? dt : dt * 2;
+      const hornMult = computePedestrianHornSpeedMultiplier(
+        px,
+        pz,
+        vehX,
+        vehZ,
+        worldRuntime.hornActive
+      );
+
+      if (p.kind === 'promenade' || p.kind === 'district') {
+        const waitingSignal =
+          p.kind === 'promenade' && shouldWaitAtCrossing(p.z, p.dir, worldRuntime.signalPhase);
+        const playerLat = worldRuntime.isVehicleOccupied ? 2.8 : 1.6;
+        const playerFwd = worldRuntime.isVehicleOccupied ? 3.8 : 2.4;
+        let blockedByVehicle = isPedestrianBlocked(
+          p.x,
+          p.z,
+          p.dir,
+          playerX,
+          playerZ,
+          playerLat,
+          playerFwd
+        );
         if (!blockedByVehicle) {
           for (let vIdx = 0; vIdx < worldRuntime.vehicles.length; vIdx++) {
             const veh = worldRuntime.vehicles[vIdx];
@@ -140,8 +194,9 @@ export function PedestrianSystem() {
         if (waitingSignal || blockedByVehicle) {
           speedRefs[i].current = 0;
         } else {
-          speedRefs[i].current = p.speed;
-          p.z += p.dir * p.speed * dt;
+          const effSpeed = p.speed * hornMult;
+          speedRefs[i].current = effSpeed;
+          p.z += p.dir * effSpeed * stepDt;
           if (p.z > p.maxZ) p.dir = -1;
           if (p.z < p.minZ) p.dir = 1;
         }
@@ -149,12 +204,19 @@ export function PedestrianSystem() {
         pz = p.z;
         yaw = p.dir > 0 ? 0 : Math.PI;
       } else {
-        speedRefs[i].current = 1.7;
-        p.angle += p.dir * p.speed * dt;
-        px = Math.cos(p.angle) * p.radius;
-        pz = -95 + Math.sin(p.angle) * p.radius;
-        p.x = px;
-        p.z = pz;
+        const nearPlayerOrCar =
+          Math.hypot(p.x - playerX, p.z - playerZ) < 2.6 ||
+          (worldRuntime.isVehicleOccupied && Math.hypot(p.x - vehX, p.z - vehZ) < 3.4);
+        if (nearPlayerOrCar) {
+          speedRefs[i].current = 0;
+        } else {
+          speedRefs[i].current = 1.7 * hornMult;
+          p.angle += p.dir * p.speed * hornMult * stepDt;
+          px = Math.cos(p.angle) * p.radius;
+          pz = -95 + Math.sin(p.angle) * p.radius;
+          p.x = px;
+          p.z = pz;
+        }
         yaw = p.dir > 0 ? -p.angle : -p.angle + Math.PI;
       }
 

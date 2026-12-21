@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computePedestrianHornSpeedMultiplier,
   isPedestrianBlocked,
   PEDESTRIAN_CAPS,
   SHOPPER_CAPS,
@@ -26,5 +27,11 @@ describe('pedestrianSimulation', () => {
     expect(PEDESTRIAN_CAPS.medium).toBeLessThan(PEDESTRIAN_CAPS.high);
     expect(SHOPPER_CAPS.low).toBeLessThan(SHOPPER_CAPS.medium);
     expect(SHOPPER_CAPS.medium).toBeLessThan(SHOPPER_CAPS.high);
+  });
+
+  it('quickens nearby pedestrians when player honks', () => {
+    expect(computePedestrianHornSpeedMultiplier(0, 0, 0, 8, true)).toBeCloseTo(1.55, 5);
+    expect(computePedestrianHornSpeedMultiplier(0, 0, 0, 30, true)).toBe(1.0);
+    expect(computePedestrianHornSpeedMultiplier(0, 0, 0, 8, false)).toBe(1.0);
   });
 });

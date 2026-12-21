@@ -2,9 +2,9 @@ import type { TrafficDensity } from '../systems/settingsStorage';
 import type { SignalPhase } from '../systems/worldRuntime';
 
 export const PEDESTRIAN_CAPS: Record<TrafficDensity, number> = {
-  low: 7,
-  medium: 11,
-  high: 14
+  low: 9,
+  medium: 14,
+  high: 19
 };
 
 export const SHOPPER_CAPS: Record<TrafficDensity, number> = {
@@ -14,6 +14,7 @@ export const SHOPPER_CAPS: Record<TrafficDensity, number> = {
 };
 
 export const NPC_ACTIVE_RADIUS = 165;
+export const NPC_NEAR_SIM_RADIUS = 75;
 
 /**
  * Rafi Marg zebra crossing bounds along Kartavya Path sidewalks (z in [53.5, 76.5]).
@@ -42,4 +43,19 @@ export function isPedestrianBlocked(
   if (Math.abs(obstacleX - px) > lateralMargin) return false;
   const dz = (obstacleZ - pz) * dir;
   return dz > 0 && dz < forwardMargin;
+}
+
+/**
+ * Pedestrians quicken their pace when a player vehicle honks nearby.
+ */
+export function computePedestrianHornSpeedMultiplier(
+  px: number,
+  pz: number,
+  vehicleX: number,
+  vehicleZ: number,
+  hornActive: boolean,
+  radius = 14
+): number {
+  if (!hornActive) return 1.0;
+  return Math.hypot(px - vehicleX, pz - vehicleZ) <= radius ? 1.55 : 1.0;
 }
