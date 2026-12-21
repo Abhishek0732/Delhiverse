@@ -11,6 +11,18 @@ import {
   saveSettings,
   type GameSettings
 } from '../game/systems/settingsStorage';
+import {
+  buildSaveSlotData,
+  deleteSaveSlot,
+  exportSaveJson,
+  loadGameFromSlot,
+  normalizePaintMap,
+  parseImportedSaveJson,
+  saveGameToSlot,
+  type SaveSlotData,
+  type SaveSlotInput
+} from '../game/storage/saveStorage';
+import { resolveCentralDelhiDistrict } from '../game/systems/movementMath';
 import { worldRuntime } from '../game/systems/worldRuntime';
 import { VEHICLE_ORDER, VEHICLE_SPECS, type VehicleKind } from '../game/vehicles/vehicleCatalog';
 
@@ -57,6 +69,7 @@ interface GameState {
   menuSubpanel: MenuSubpanel;
   sessionId: number;
   hasSave: boolean;
+  lastSavedAt: string | null;
   settings: GameSettings;
   isPaused: boolean;
   pausedAtMs: number | null;
@@ -91,6 +104,11 @@ interface GameState {
   missionBestTimes: Record<string, number>;
   missionBanner: string | null;
   startNewGame: () => void;
+  continueSavedGame: () => Promise<boolean>;
+  saveCurrentGame: (silent?: boolean) => Promise<boolean>;
+  exportCurrentSaveJson: () => string;
+  importSaveJsonString: (rawJson: string) => Promise<boolean>;
+  deleteSavedGame: () => Promise<void>;
   returnToMainMenu: () => void;
   setMenuSubpanel: (panel: MenuSubpanel) => void;
   updateSettings: (partial: Partial<GameSettings>) => void;
@@ -150,11 +168,84 @@ const DEFAULT_VEHICLE_PAINTS: Record<VehicleKind, string> = {
   bus: VEHICLE_SPECS.bus.colorOptions[0].hex
 };
 
-export const useGameStore = create<GameState>((set) => ({
+function buildSaveInputFromStore(state: GameState): SaveSlotInput {
+  const pos = state.mode === 'driving' ? worldRuntime.vehicle : worldRuntime.player;
+  return {
+    playerPosition: {
+      x: Number(pos.x.toFixed(2)),
+      y: Number(Math.max(1.2, pos.y).toFixed(2)),
+      z: Number(pos.z.toFixed(2)),
+      yaw: Number(pos.yaw.toFixed(4))
+    },
+    selectedGarageVehicle: state.selectedGarageVehicle,
+    vehiclePaintMap: state.vehiclePaintMap,
+    wallet: state.wallet,
+    xp: state.xp,
+    discoveredLocations: state.discoveredLocations,
+    completedMissionIds: state.completedMissionIds,
+    missionBestTimes: state.missionBestTimes,
+    timeOfDay: state.timeOfDay,
+    weather: state.weather,
+    isMuted: state.isMuted,
+    radioTrackIndex: state.radioTrackIndex
+  };
+}
+
+function applySavedDataToStore(
+  data: SaveSlotData,
+  set: (partial: Partial<GameState> | ((s: GameState) => Partial<GameState>)) => void
+): void {
+  resetRuntimeWorld();
+  worldRuntime.player = {
+    x: data.playerPosition.x,
+    y: Math.max(1.2, data.playerPosition.y),
+    z: data.playerPosition.z,
+    yaw: data.playerPosition.yaw
+  };
+  worldRuntime.lastSafePlayerPos = {
+    x: worldRuntime.player.x,
+    y: worldRuntime.player.y,
+    z: worldRuntime.player.z
+  };
+  const district = resolveCentralDelhiDistrict(worldRuntime.player.x, worldRuntime.player.z);
+  const paintMap = normalizePaintMap(data.vehiclePaintMap, DEFAULT_VEHICLE_PAINTS);
+
+  set((state) => ({
+    screen: 'playing',
+    menuSubpanel: 'none',
+    sessionId: state.sessionId + 1,
+    hasSave: true,
+    lastSavedAt: data.savedAt,
+    isPaused: false,
+    pausedAtMs: null,
+    mode: 'on-foot',
+    activeVehicleLabel: VEHICLE_SPECS[data.selectedGarageVehicle].label,
+    selectedGarageVehicle: data.selectedGarageVehicle,
+    vehiclePaintMap: paintMap,
+    timeOfDay: data.timeOfDay,
+    weather: data.weather,
+    currentDistrict: district.id,
+    districtLabel: district.label,
+    wallet: data.wallet,
+    xp: data.xp,
+    discoveredLocations:
+      data.discoveredLocations.length > 0 ? data.discoveredLocations : ['kartavya-path'],
+    completedMissionIds: data.completedMissionIds,
+    missionBestTimes: data.missionBestTimes,
+    isMuted: data.isMuted,
+    radioTrackIndex: data.radioTrackIndex,
+    activeMission: null,
+    missionStatus: 'idle',
+    missionBanner: 'Saved progress restored'
+  }));
+}
+
+export const useGameStore = create<GameState>((set, get) => ({
   screen: 'main-menu',
   menuSubpanel: 'none',
   sessionId: 1,
   hasSave: hasSavedGame(),
+  lastSavedAt: null,
   settings: loadSettings(),
   isPaused: false,
   pausedAtMs: null,
@@ -217,6 +308,61 @@ export const useGameStore = create<GameState>((set) => ({
       missionBestTimes: {},
       missionBanner: null
     }));
+  },
+  continueSavedGame: async () => {
+    const saved = await loadGameFromSlot();
+    if (!saved) {
+      set({ hasSave: false, missionBanner: 'No valid save data found on this browser.' });
+      return false;
+    }
+    applySavedDataToStore(saved, set);
+    return true;
+  },
+  saveCurrentGame: async (silent = false) => {
+    const snapshot = buildSaveInputFromStore(get());
+    const ok = await saveGameToSlot(snapshot);
+    if (ok) {
+      set({
+        hasSave: true,
+        lastSavedAt: new Date().toISOString(),
+        ...(silent ? {} : { missionBanner: 'Game saved locally to this browser.' })
+      });
+    } else if (!silent) {
+      set({ missionBanner: 'Unable to save (browser storage unavailable or full).' });
+    }
+    return ok;
+  },
+  exportCurrentSaveJson: () => {
+    const data = buildSaveSlotData(buildSaveInputFromStore(get()));
+    return exportSaveJson(data);
+  },
+  importSaveJsonString: async (rawJson: string) => {
+    const parsed = parseImportedSaveJson(rawJson);
+    if (!parsed) {
+      set({ missionBanner: 'Invalid or unsupported save backup file.' });
+      return false;
+    }
+    await saveGameToSlot({
+      playerPosition: parsed.playerPosition,
+      selectedGarageVehicle: parsed.selectedGarageVehicle,
+      vehiclePaintMap: parsed.vehiclePaintMap,
+      wallet: parsed.wallet,
+      xp: parsed.xp,
+      discoveredLocations: parsed.discoveredLocations,
+      completedMissionIds: parsed.completedMissionIds,
+      missionBestTimes: parsed.missionBestTimes,
+      timeOfDay: parsed.timeOfDay,
+      weather: parsed.weather,
+      isMuted: parsed.isMuted,
+      radioTrackIndex: parsed.radioTrackIndex
+    });
+    applySavedDataToStore(parsed, set);
+    set({ missionBanner: 'Save backup imported and restored.' });
+    return true;
+  },
+  deleteSavedGame: async () => {
+    await deleteSaveSlot();
+    set({ hasSave: false, lastSavedAt: null });
   },
   returnToMainMenu: () => {
     resetRuntimeWorld();
@@ -411,6 +557,11 @@ export const useGameStore = create<GameState>((set) => ({
       const isNew = !state.discoveredLocations.includes(currentDistrict);
       const nextXp = isNew ? state.xp + 40 : state.xp;
       const nextWallet = isNew ? state.wallet + 100 : state.wallet;
+      if (isNew) {
+        queueMicrotask(() => {
+          void get().saveCurrentGame(true);
+        });
+      }
       return {
         currentDistrict,
         districtLabel,
@@ -499,6 +650,10 @@ export const useGameStore = create<GameState>((set) => ({
         newlyUnlockedVehicles.length > 0
           ? ` • Unlocked: ${newlyUnlockedVehicles.join(', ')}!`
           : '';
+
+      queueMicrotask(() => {
+        void get().saveCurrentGame(true);
+      });
 
       return {
         activeMission: null,

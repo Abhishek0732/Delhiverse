@@ -62,8 +62,15 @@ export function PlayerController() {
     prevModeRef.current = 'on-foot';
     body.setGravityScale(1, true);
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    body.setTranslation({ x: 0, y: 1.5, z: 24 }, true);
-    characterYawRef.current = Math.PI;
+    body.setTranslation(
+      {
+        x: worldRuntime.player.x,
+        y: Math.max(1.2, worldRuntime.player.y),
+        z: worldRuntime.player.z
+      },
+      true
+    );
+    characterYawRef.current = worldRuntime.player.yaw;
     cameraYawRef.current = 0;
     cameraPitchRef.current = 0.24;
     cameraDistanceRef.current = 6.5;

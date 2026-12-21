@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import {
   CENTRAL_DELHI_MISSIONS,
@@ -447,7 +447,14 @@ export function MainMenu() {
   const hasSave = useGameStore((s) => s.hasSave);
   const menuSubpanel = useGameStore((s) => s.menuSubpanel);
   const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
+  const [confirmNewGame, setConfirmNewGame] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const startNewGame = useGameStore((s) => s.startNewGame);
+  const continueSavedGame = useGameStore((s) => s.continueSavedGame);
+  const deleteSavedGame = useGameStore((s) => s.deleteSavedGame);
+  const importSaveJsonString = useGameStore((s) => s.importSaveJsonString);
 
   return (
     <div className="menu-backdrop">
@@ -465,51 +472,120 @@ export function MainMenu() {
             foot or behind the wheel.
           </p>
 
-          <div className="menu-button-stack">
-            <button
-              type="button"
-              className="hud-button menu-primary-btn"
-              onClick={() => {
-                audioManager.unlock();
-                startNewGame();
-              }}
-            >
-              New Game
-            </button>
-            {hasSave && (
-              <button type="button" className="menu-secondary-btn">
-                Continue
+          {confirmNewGame ? (
+            <div className="menu-confirm-box">
+              <p>
+                Start a New Game? Your existing browser-local saved progress will be cleared.
+              </p>
+              <div className="menu-footer-actions">
+                <button
+                  type="button"
+                  className="menu-secondary-btn"
+                  onClick={() => setConfirmNewGame(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="menu-danger-btn"
+                  onClick={() => {
+                    audioManager.unlock();
+                    setConfirmNewGame(false);
+                    void deleteSavedGame().then(() => startNewGame());
+                  }}
+                >
+                  Reset &amp; Start New Game
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="menu-button-stack">
+              {hasSave && (
+                <button
+                  type="button"
+                  className="hud-button menu-primary-btn"
+                  onClick={() => {
+                    audioManager.unlock();
+                    void continueSavedGame();
+                  }}
+                >
+                  Continue Saved Game
+                </button>
+              )}
+              <button
+                type="button"
+                className={hasSave ? 'menu-secondary-btn' : 'hud-button menu-primary-btn'}
+                onClick={() => {
+                  if (hasSave) {
+                    setConfirmNewGame(true);
+                  } else {
+                    audioManager.unlock();
+                    startNewGame();
+                  }
+                }}
+              >
+                New Game
               </button>
-            )}
-            <button
-              type="button"
-              className="menu-secondary-btn"
-              onClick={() => setMenuSubpanel('garage')}
-            >
-              Vehicle Garage
-            </button>
-            <button
-              type="button"
-              className="menu-secondary-btn"
-              onClick={() => setMenuSubpanel('controls')}
-            >
-              Controls / How to Play
-            </button>
-            <button
-              type="button"
-              className="menu-secondary-btn"
-              onClick={() => setMenuSubpanel('settings')}
-            >
-              Settings
-            </button>
-            <button
-              type="button"
-              className="menu-secondary-btn"
-              onClick={() => setMenuSubpanel('about')}
-            >
-              About
-            </button>
-          </div>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('garage')}
+              >
+                Vehicle Garage
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('controls')}
+              >
+                Controls / How to Play
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('settings')}
+              >
+                Settings
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Import Save Backup (.json)
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  void file.text().then(async (raw) => {
+                    audioManager.unlock();
+                    const ok = await importSaveJsonString(raw);
+                    if (!ok) {
+                      setImportStatus('Invalid or unsupported save backup file.');
+                    }
+                  });
+                }}
+              />
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => setMenuSubpanel('about')}
+              >
+                About
+              </button>
+            </div>
+          )}
+          {importStatus && <p className="menu-body-copy">{importStatus}</p>}
+          <p className="menu-body-copy" style={{ fontSize: '0.78rem', opacity: 0.78, marginTop: '0.75rem' }}>
+            Saves stay locally in this browser (IndexedDB/LocalStorage) and do not sync
+            automatically across phone, tablet, and desktop.
+          </p>
         </div>
       )}
     </div>
@@ -518,6 +594,7 @@ export function MainMenu() {
 
 export function PauseMenu() {
   const [confirmExit, setConfirmExit] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
   const menuSubpanel = useGameStore((s) => s.menuSubpanel);
   const activeMission = useGameStore((s) => s.activeMission);
@@ -529,6 +606,8 @@ export function PauseMenu() {
   const setPaused = useGameStore((s) => s.setPaused);
   const setMenuSubpanel = useGameStore((s) => s.setMenuSubpanel);
   const restartActiveMission = useGameStore((s) => s.restartActiveMission);
+  const saveCurrentGame = useGameStore((s) => s.saveCurrentGame);
+  const exportCurrentSaveJson = useGameStore((s) => s.exportCurrentSaveJson);
   const returnToMainMenu = useGameStore((s) => s.returnToMainMenu);
 
   const hasProgress =
@@ -621,6 +700,36 @@ export function PauseMenu() {
               <button
                 type="button"
                 className="menu-secondary-btn"
+                onClick={() => {
+                  void saveCurrentGame(false).then((ok) => {
+                    setSaveFeedback(
+                      ok ? 'Saved locally to this browser.' : 'Could not save to browser storage.'
+                    );
+                  });
+                }}
+              >
+                Save Game
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
+                onClick={() => {
+                  const json = exportCurrentSaveJson();
+                  const blob = new Blob([json], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `delhiverse-save-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  setSaveFeedback('Downloaded save backup (.json).');
+                }}
+              >
+                Export Save Backup (.json)
+              </button>
+              <button
+                type="button"
+                className="menu-secondary-btn"
                 onClick={() => setMenuSubpanel('settings')}
               >
                 Settings
@@ -646,6 +755,11 @@ export function PauseMenu() {
                 Return to Main Menu
               </button>
             </div>
+          )}
+          {saveFeedback && (
+            <p className="menu-body-copy" style={{ marginTop: '0.6rem', color: '#bbf7d0' }}>
+              {saveFeedback}
+            </p>
           )}
         </div>
       )}
