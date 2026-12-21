@@ -72,6 +72,10 @@ class DelhiAudioManager {
   private citySource: AudioBufferSourceNode | null = null;
   private cityFilter: BiquadFilterNode | null = null;
   private cityGain: GainNode | null = null;
+  private trafficAmbSource: AudioBufferSourceNode | null = null;
+  private trafficAmbFilter: BiquadFilterNode | null = null;
+  private trafficAmbPanner: StereoPannerNode | null = null;
+  private trafficAmbGain: GainNode | null = null;
   private distantHornTimer: number | null = null;
 
   private fallbackTimer: number | null = null;
@@ -382,6 +386,122 @@ class DelhiAudioManager {
     this.playTone(135, now, 0.045, 'triangle', 0.05, this.sfxGain);
   }
 
+  playFootstep(sprinting: boolean): void {
+    if (!this.ctx || !this.sfxGain || this.isMuted || this.isPaused) return;
+    const now = this.ctx.currentTime;
+    const freq = (sprinting ? 115 : 88) + (Math.random() - 0.5) * 18;
+    this.playTone(freq, now, 0.045, 'sine', sprinting ? 0.055 : 0.036, this.sfxGain);
+  }
+
+  updateSpatialAmbience(
+    playerX: number,
+    playerZ: number,
+    cameraYaw: number,
+    nearestVehX: number | null,
+    nearestVehZ: number | null,
+    nearestVehSpeed: number,
+    districtId: string
+  ): void {
+    if (
+      !this.ctx ||
+      !this.sfxGain ||
+      !this.noiseBuffer ||
+      this.isMuted ||
+      this.isPaused ||
+      this.sfxVolume <= 0 ||
+      this.masterVolume <= 0
+    ) {
+      this.stopTrafficAmbience();
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+
+    // Subtle district-specific city ambience tone when not raining
+    const isRaining = this.weather === 'rain' && this.weatherEffects !== 'off';
+    if (!isRaining && this.cityFilter && this.cityGain) {
+      const busyMarket =
+        districtId === 'chandni-chowk' ||
+        districtId === 'janpath' ||
+        districtId === 'noida-sector-18' ||
+        districtId === 'east-metro';
+      this.cityFilter.frequency.setTargetAtTime(busyMarket ? 440 : 280, now, 0.5);
+      this.cityGain.gain.setTargetAtTime(busyMarket ? 0.062 : 0.042, now, 0.5);
+    }
+
+    if (nearestVehX === null || nearestVehZ === null || nearestVehSpeed < 0.8) {
+      this.stopTrafficAmbience();
+      return;
+    }
+
+    const dx = nearestVehX - playerX;
+    const dz = nearestVehZ - playerZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 55) {
+      this.stopTrafficAmbience();
+      return;
+    }
+
+    if (!this.trafficAmbSource) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(190, now);
+      filter.Q.setValueAtTime(1.1, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+
+      src.connect(filter);
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        filter.connect(panner);
+        panner.connect(gain);
+        this.trafficAmbPanner = panner;
+      } else {
+        filter.connect(gain);
+        this.trafficAmbPanner = null;
+      }
+      gain.connect(this.sfxGain);
+      src.start(now);
+
+      this.trafficAmbSource = src;
+      this.trafficAmbFilter = filter;
+      this.trafficAmbGain = gain;
+    }
+
+    // Camera right vector = (cos(yaw), -sin(yaw))
+    const rightDot = (dx * Math.cos(cameraYaw) - dz * Math.sin(cameraYaw)) / Math.max(1, dist);
+    const pan = Math.max(-0.85, Math.min(0.85, rightDot));
+    const attenuation = Math.max(0, 1 - dist / 55);
+    const speedFactor = Math.min(1, nearestVehSpeed / 14);
+    const targetVol = 0.065 * attenuation * attenuation * (0.4 + 0.6 * speedFactor);
+    const targetFreq = 150 + speedFactor * 210 + attenuation * 120;
+
+    if (this.trafficAmbPanner) {
+      this.trafficAmbPanner.pan.setTargetAtTime(pan, now, 0.08);
+    }
+    this.trafficAmbFilter?.frequency.setTargetAtTime(targetFreq, now, 0.08);
+    this.trafficAmbGain?.gain.setTargetAtTime(targetVol, now, 0.08);
+  }
+
+  private stopTrafficAmbience(): void {
+    if (!this.trafficAmbSource) return;
+    try {
+      this.trafficAmbSource.stop();
+      this.trafficAmbSource.disconnect();
+    } catch {
+      // Ignore already-stopped source
+    }
+    this.trafficAmbSource = null;
+    this.trafficAmbFilter = null;
+    this.trafficAmbPanner = null;
+    this.trafficAmbGain = null;
+  }
+
   playMissionCompleteChime(): void {
     if (!this.ctx || !this.sfxGain || this.isMuted) return;
     const now = this.ctx.currentTime;
@@ -475,6 +595,7 @@ class DelhiAudioManager {
   }
 
   private stopAmbience(): void {
+    this.stopTrafficAmbience();
     if (this.distantHornTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.distantHornTimer);
       this.distantHornTimer = null;

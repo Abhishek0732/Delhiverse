@@ -22,6 +22,7 @@ export function GameEngine() {
   const sessionId = useGameStore((s) => s.sessionId);
   const effectivePaused = screen !== 'playing' || isPaused;
   const perfAccumRef = useRef(0);
+  const audioAccumRef = useRef(0);
 
   useFrame((_, delta) => {
     perfAccumRef.current += delta;
@@ -29,6 +30,41 @@ export function GameEngine() {
       perfAccumRef.current = 0;
       worldRuntime.renderInfo.calls = gl.info.render.calls;
       worldRuntime.renderInfo.triangles = gl.info.render.triangles;
+    }
+
+    audioAccumRef.current += delta;
+    if (audioAccumRef.current >= 0.12) {
+      audioAccumRef.current = 0;
+      if (!effectivePaused) {
+        const px = worldRuntime.player.x;
+        const pz = worldRuntime.player.z;
+        let bestDistSq = 55 * 55;
+        let bestVehX: number | null = null;
+        let bestVehZ: number | null = null;
+        let bestVehSpeed = 0;
+
+        for (let i = 0; i < worldRuntime.vehicles.length; i++) {
+          const v = worldRuntime.vehicles[i];
+          if (v.hiddenWhileDriven || v.behavior !== 'ai' || v.speed < 0.8) continue;
+          const dSq = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestVehX = v.x;
+            bestVehZ = v.z;
+            bestVehSpeed = v.speed;
+          }
+        }
+
+        audioManager.updateSpatialAmbience(
+          px,
+          pz,
+          worldRuntime.camera.yaw,
+          bestVehX,
+          bestVehZ,
+          bestVehSpeed,
+          useGameStore.getState().currentDistrict
+        );
+      }
     }
   });
 

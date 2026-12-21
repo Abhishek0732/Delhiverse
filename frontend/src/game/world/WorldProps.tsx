@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { getMarketSignTexture } from '../environment/proceduralTextures';
-import type { KioskSpec } from './worldData';
+import type { BusStopSpec, KioskSpec } from './worldData';
 
 /**
  * Shared geometries and materials for repeated Kartavya Path trees, streetlamps,
@@ -247,6 +247,82 @@ export function PromenadeKioskRow({
     <group>
       {kiosks.map((kiosk) => (
         <KioskUnit key={kiosk.id} kiosk={kiosk} glow={glow} />
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Shared-geometry DTC bus stop shelters positioned along key Delhi NCR transit corridors.
+ */
+export function BusStopShelterRow({
+  stops,
+  glow
+}: {
+  stops: BusStopSpec[];
+  glow: number;
+}) {
+  const shared = useMemo(
+    () => ({
+      roofGeo: new THREE.BoxGeometry(4.4, 0.14, 1.8),
+      postGeo: new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8),
+      backGeo: new THREE.BoxGeometry(4.1, 1.6, 0.08),
+      benchGeo: new THREE.BoxGeometry(3.2, 0.12, 0.48),
+      signGeo: new THREE.BoxGeometry(1.6, 0.36, 0.1),
+      metalMat: new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.65, roughness: 0.35 }),
+      roofMat: new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 }),
+      glassMat: new THREE.MeshStandardMaterial({
+        color: '#93c5fd',
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.5
+      }),
+      benchMat: new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.5 })
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      shared.roofGeo.dispose();
+      shared.postGeo.dispose();
+      shared.backGeo.dispose();
+      shared.benchGeo.dispose();
+      shared.signGeo.dispose();
+      shared.metalMat.dispose();
+      shared.roofMat.dispose();
+      shared.glassMat.dispose();
+      shared.benchMat.dispose();
+    };
+  }, [shared]);
+
+  return (
+    <group>
+      {stops.map((stop) => (
+        <group key={stop.id} position={stop.pos} rotation={[0, stop.rotY, 0]}>
+          <RigidBody type="fixed" colliders="cuboid">
+            <mesh position={[0, 1.25, -0.75]} geometry={shared.backGeo} material={shared.glassMat} />
+          </RigidBody>
+          <mesh position={[0, 2.58, 0]} geometry={shared.roofGeo} material={shared.roofMat} castShadow />
+          {[-1.95, 1.95].map((px) => (
+            <mesh
+              key={px}
+              position={[px, 1.25, -0.72]}
+              geometry={shared.postGeo}
+              material={shared.metalMat}
+              castShadow
+            />
+          ))}
+          <mesh position={[0, 0.48, -0.35]} geometry={shared.benchGeo} material={shared.benchMat} />
+          <mesh position={[0, 2.86, 0.1]}>
+            <boxGeometry args={[1.6, 0.36, 0.1]} />
+            <meshStandardMaterial
+              color="#fef3c7"
+              emissive="#f59e0b"
+              emissiveIntensity={0.45 + glow * 0.7}
+            />
+          </mesh>
+        </group>
       ))}
     </group>
   );

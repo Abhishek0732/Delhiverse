@@ -17,6 +17,7 @@ import { IndiaGateLandmark } from './IndiaGateLandmark';
 import { MetroStationView } from './MetroStationView';
 import { RedFortView } from './RedFortView';
 import {
+  BUS_STOP_SHELTERS,
   GANTRY_SIGNS,
   getLampPositions,
   getPromenadeBenchPositions,
@@ -28,6 +29,7 @@ import {
   ZEBRA_CROSSINGS
 } from './worldData';
 import {
+  BusStopShelterRow,
   KartavyaCurbBorders,
   PromenadeBenchRow,
   PromenadeKioskRow,
@@ -348,6 +350,7 @@ export function KartavyaPathWorld() {
       <StreetLampRow positions={lampPositions} lampIntensity={lampIntensity} />
       <PromenadeBenchRow benches={benchPositions} />
       <PromenadeKioskRow kiosks={PROMENADE_KIOSKS} glow={kioskGlow} />
+      <BusStopShelterRow stops={BUS_STOP_SHELTERS} glow={kioskGlow} />
 
       {/* Raisina Hill / Rashtrapati Bhavan silhouette on the southern horizon */}
       <group position={[0, 0, 195]}>

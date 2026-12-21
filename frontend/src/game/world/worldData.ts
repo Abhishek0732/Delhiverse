@@ -405,6 +405,13 @@ export interface KioskSpec {
   signBg: string;
 }
 
+export interface BusStopSpec {
+  id: string;
+  label: string;
+  pos: [number, number, number];
+  rotY: number;
+}
+
 export const PROMENADE_KIOSKS: KioskSpec[] = [
   {
     id: 'kiosk-chai-north',
@@ -433,6 +440,14 @@ export const PROMENADE_KIOSKS: KioskSpec[] = [
     awningColor: '#059669',
     signBg: '#064e3b'
   }
+];
+
+export const BUS_STOP_SHELTERS: BusStopSpec[] = [
+  { id: 'stop-kartavya', label: 'Kartavya Path Bus Stop', pos: [12.5, 0, 12], rotY: -Math.PI / 2 },
+  { id: 'stop-india-gate', label: 'India Gate C-Hexagon Stop', pos: [58, 0, -95], rotY: -Math.PI / 2 },
+  { id: 'stop-metro', label: 'Delhi Metro Gate Stop', pos: [108, 0, -28], rotY: Math.PI / 2 },
+  { id: 'stop-red-fort', label: 'Red Fort Lahori Gate Stop', pos: [12.5, 0, -238], rotY: -Math.PI / 2 },
+  { id: 'stop-noida', label: 'Noida Sector 18 Bus Stop', pos: [262, 0, -28], rotY: Math.PI / 2 }
 ];
 
 export const OUTER_DISTRICT_ZONES: DistrictZoneSpec[] = [

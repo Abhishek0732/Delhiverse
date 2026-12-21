@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
+import { audioManager } from '../audio/AudioManager';
 import { gameInput } from '../systems/InputManager';
 import { resolveObstacleVelocity } from '../physics/obstacleGuard';
 import {
@@ -44,6 +45,7 @@ export function PlayerController() {
   const groundedRef = useRef(true);
   const wasGroundedRef = useRef(true);
   const landingDipRef = useRef(0);
+  const footstepAccumRef = useRef(0);
   const smoothedCamDistRef = useRef(6.5);
 
   const screen = useGameStore((s) => s.screen);
@@ -293,6 +295,16 @@ export function PlayerController() {
     moveSpeedRef.current = Math.hypot(stepped.vx, stepped.vz);
     groundedRef.current = isGrounded;
     worldRuntime.playerGrounded = isGrounded;
+
+    if (isGrounded && moveSpeedRef.current > 0.85) {
+      footstepAccumRef.current += delta * (1.25 + moveSpeedRef.current * 0.19);
+      if (footstepAccumRef.current >= 1) {
+        footstepAccumRef.current = 0;
+        audioManager.playFootstep(input.sprint);
+      }
+    } else {
+      footstepAccumRef.current = 0.65;
+    }
     const nextVy = input.jump && isGrounded ? JUMP_VELOCITY : currentVel.y;
 
     body.setLinvel({ x: stepped.vx, y: nextVy, z: stepped.vz }, true);
