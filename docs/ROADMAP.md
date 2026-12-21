@@ -24,6 +24,22 @@
 
 ---
 
+## DelhiVerse 2.0 — Realistic Gameplay & Immersion Progress (`DELHIVERSE_REALISTIC_GAMEPLAY_ROADMAP.md`)
+
+| Phase | Name | Status | Notes |
+|---|---|---|---|
+| 0 | Repository and gameplay audit | **Complete** | Inventoried player, vehicle, camera, traffic, NPC, audio, weather, mission, save, and input systems; prioritized realism gaps before coding. |
+| 1 | Core gameplay feel | **Complete** | Added `stepHorizontalVelocity` player inertia & reduced air control, landing dip, Rapier camera collision raycasts (`computeSafeCameraDistance`), driving speed look-ahead/pull-back, high-speed steering damping, and collision jolt + SFX (`61/61` tests). |
+| 2 | Distinct and convincing vehicles | **Complete** | Added per-vehicle `wheelRadius` & `rollFactor`, `useFrame` wheel spin + front steering in `VehicleMesh`, reverse lights (`gear === 'R'`), gear-shift cues, and speed/brake/steer-responsive tire sound. |
+| 3 | Believable Delhi traffic | **Complete** | Added corner-angle speed reduction, nearby player horn clearance nudge, distance-adaptive AI stepping (`AI_NEAR_SIM_RADIUS`), and spinning wheels on AI traffic (`62/62` tests). |
+| 4 | Pedestrians and district activity | **Complete** | Added pedestrian horn speed-up (`computePedestrianHornSpeedMultiplier`), plaza & driven-vehicle yielding, Metro/Red Fort/Noida district NPCs, and distance-adaptive stepping (`63/63` tests). |
+| 5 | Visual atmosphere and environment | **Complete** | Added shared-geometry `BUS_STOP_SHELTERS` (`BusStopShelterRow`) along Kartavya Path, India Gate, Metro Gate, Red Fort, and Noida Sector 18. |
+| 6 | Spatial audio and city ambience | **Complete** | Added stride-synced footsteps (`playFootstep`), `StereoPannerNode` distance-attenuated traffic pass-by ambience, and district-responsive city ambience. |
+| 7 | Missions and meaningful interactions | **Complete** | Added 2 new missions (`dtc-bus-route` 4-stop bus line & `auto-chandni-shuttle`, 10 total) and visible waiting passenger NPCs at `passenger-drop` pickup zones. |
+| 8 | UI, polish, optimization and release validation | **Implemented (Pending Real-Device QA)** | Verified `63/63` unit tests, `tsc --noEmit`, `vite build`, and headless Chromium desktop/mobile E2E checks. Physical Android Chrome & iOS Safari device testing remains pending. |
+
+---
+
 ## Phase 0 Findings Relevant to Upcoming Phases
 
 - **Unused placeholders/dependencies identified (not deleted in Phase 0):**
