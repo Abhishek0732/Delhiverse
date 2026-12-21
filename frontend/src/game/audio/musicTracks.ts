@@ -17,11 +17,21 @@ export function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+function resolvePublicAsset(relativePath: string): string {
+  const metaEnv =
+    typeof import.meta !== 'undefined'
+      ? (import.meta as unknown as { env?: { BASE_URL?: string } }).env
+      : undefined;
+  const base = metaEnv?.BASE_URL ?? './';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${relativePath.replace(/^\/+/, '')}`;
+}
+
 export const AMBIENT_CITY_TRACK = {
   id: 'dhaka-ambient',
   title: 'Dhaka (Delhi Walk Ambience)',
   artist: 'Kevin MacLeod',
-  audioUrl: '/assets/audio/dhaka.mp3'
+  audioUrl: resolvePublicAsset('assets/audio/dhaka.mp3')
 };
 
 /**
@@ -33,7 +43,7 @@ export const CAR_RADIO_TRACKS: CarRadioTrack[] = [
     station: '98.3 DILLI FM',
     title: 'Naraina — Bollywood Club Mix',
     artist: 'Kevin MacLeod (CC-BY 4.0)',
-    audioUrl: '/assets/audio/naraina.mp3',
+    audioUrl: resolvePublicAsset('assets/audio/naraina.mp3'),
     bpm: 112,
     bassSteps: [
       45, null, 45, null, 45, null, 48, null, 41, null, 41, null, 41, null, 43, null,
@@ -55,7 +65,7 @@ export const CAR_RADIO_TRACKS: CarRadioTrack[] = [
     station: '93.5 CHANDNI BEATS',
     title: 'Jalandhar — Sitar & Bass',
     artist: 'Kevin MacLeod (CC-BY 4.0)',
-    audioUrl: '/assets/audio/jalandhar.mp3',
+    audioUrl: resolvePublicAsset('assets/audio/jalandhar.mp3'),
     bpm: 104,
     bassSteps: [
       38, null, 45, null, 38, null, 45, null, 41, null, 48, null, 41, null, 48, null,
@@ -77,7 +87,7 @@ export const CAR_RADIO_TRACKS: CarRadioTrack[] = [
     station: '104.8 NOIDA NIGHT',
     title: 'Dhaka — Old Delhi Groove',
     artist: 'Kevin MacLeod (CC-BY 4.0)',
-    audioUrl: '/assets/audio/dhaka.mp3',
+    audioUrl: resolvePublicAsset('assets/audio/dhaka.mp3'),
     bpm: 118,
     bassSteps: [
       40, 40, null, 40, 40, 40, null, 43, 45, 45, null, 45, 45, 45, null, 47,
