@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { VehicleKind } from './vehicleCatalog';
 
@@ -6,37 +7,65 @@ interface VehicleMeshProps {
   kind: VehicleKind;
   headlightsOn?: boolean;
   braking?: boolean;
+  reversing?: boolean;
   turnSignal?: -1 | 0 | 1;
   indicatorBlink?: boolean;
   paintColor?: string;
+  wheelSpinRef?: React.MutableRefObject<number>;
+  steerAngleRef?: React.MutableRefObject<number>;
 }
 
 function WheelWithRim({
   position,
   radius,
-  width
+  width,
+  isFront = false,
+  spinRef,
+  steerRef
 }: {
   position: [number, number, number];
   radius: number;
   width: number;
+  isFront?: boolean;
+  spinRef?: React.MutableRefObject<number>;
+  steerRef?: React.MutableRefObject<number>;
 }) {
+  const steerGroupRef = useRef<THREE.Group>(null);
+  const spinGroupRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    if (isFront && steerRef && steerGroupRef.current) {
+      steerGroupRef.current.rotation.y = steerRef.current;
+    }
+    if (spinRef && spinGroupRef.current) {
+      spinGroupRef.current.rotation.x = -spinRef.current;
+    }
+  });
+
   return (
-    <group position={position}>
-      {/* Rubber tire */}
-      <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[radius, radius, width, 20]} />
-        <meshStandardMaterial color="#18181b" roughness={0.88} />
-      </mesh>
-      {/* Metallic alloy rim */}
-      <mesh rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[radius * 0.62, radius * 0.62, width + 0.02, 12]} />
-        <meshStandardMaterial color="#cbd5e1" metalness={0.82} roughness={0.25} />
-      </mesh>
-      {/* Center hub cap */}
-      <mesh rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[radius * 0.22, radius * 0.22, width + 0.03, 10]} />
-        <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.3} />
-      </mesh>
+    <group position={position} ref={steerGroupRef}>
+      <group ref={spinGroupRef}>
+        {/* Rubber tire */}
+        <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[radius, radius, width, 20]} />
+          <meshStandardMaterial color="#18181b" roughness={0.88} />
+        </mesh>
+        {/* Metallic alloy rim */}
+        <mesh rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[radius * 0.62, radius * 0.62, width + 0.02, 12]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.82} roughness={0.25} />
+        </mesh>
+        {/* Rim spoke bar so rotation is clearly visible */}
+        <mesh>
+          <boxGeometry args={[width + 0.025, radius * 1.05, radius * 0.18]} />
+          <meshStandardMaterial color="#334155" metalness={0.65} roughness={0.35} />
+        </mesh>
+        {/* Center hub cap */}
+        <mesh rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[radius * 0.22, radius * 0.22, width + 0.03, 10]} />
+          <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.3} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -49,13 +78,17 @@ export function VehicleMesh({
   kind,
   headlightsOn = false,
   braking = false,
+  reversing = false,
   turnSignal = 0,
   indicatorBlink = false,
-  paintColor
+  paintColor,
+  wheelSpinRef,
+  steerAngleRef
 }: VehicleMeshProps) {
   const leftBlinkOn = turnSignal === -1 && indicatorBlink;
   const rightBlinkOn = turnSignal === 1 && indicatorBlink;
   const tailIntensity = braking ? 3.2 : 1.2;
+  const reverseIntensity = reversing ? 2.6 : 0.12;
   const sedanBodyGeo = useMemo(() => {
     const shape = new THREE.Shape();
     // Side profile where x = z-axis (-2.15 front, +2.15 rear), y = height
@@ -221,9 +254,20 @@ export function VehicleMesh({
         })}
 
         {/* Three wheels with silver hubs */}
-        <WheelWithRim position={[0, 0.28, -0.88]} radius={0.28} width={0.18} />
-        <WheelWithRim position={[-0.64, 0.28, 0.78]} radius={0.28} width={0.18} />
-        <WheelWithRim position={[0.64, 0.28, 0.78]} radius={0.28} width={0.18} />
+        <WheelWithRim
+          position={[0, 0.28, -0.88]}
+          radius={0.28}
+          width={0.18}
+          isFront
+          spinRef={wheelSpinRef}
+          steerRef={steerAngleRef}
+        />
+        <WheelWithRim position={[-0.64, 0.28, 0.78]} radius={0.28} width={0.18} spinRef={wheelSpinRef} />
+        <WheelWithRim position={[0.64, 0.28, 0.78]} radius={0.28} width={0.18} spinRef={wheelSpinRef} />
+        <mesh position={[0, 0.56, 1.16]}>
+          <boxGeometry args={[0.16, 0.08, 0.05]} />
+          <meshStandardMaterial color="#f8fafc" emissive="#e2e8f0" emissiveIntensity={reverseIntensity} />
+        </mesh>
       </group>
     );
   }
@@ -342,11 +386,31 @@ export function VehicleMesh({
           );
         })}
 
-        {/* Heavy-duty Wheels */}
-        <WheelWithRim position={[-1.2, 0.45, -2.35]} radius={0.45} width={0.28} />
-        <WheelWithRim position={[1.2, 0.45, -2.35]} radius={0.45} width={0.28} />
-        <WheelWithRim position={[-1.2, 0.45, 2.35]} radius={0.45} width={0.28} />
-        <WheelWithRim position={[1.2, 0.45, 2.35]} radius={0.45} width={0.28} />
+        {/* Heavy-duty Wheels & Reverse Lights */}
+        <WheelWithRim
+          position={[-1.2, 0.45, -2.35]}
+          radius={0.45}
+          width={0.28}
+          isFront
+          spinRef={wheelSpinRef}
+          steerRef={steerAngleRef}
+        />
+        <WheelWithRim
+          position={[1.2, 0.45, -2.35]}
+          radius={0.45}
+          width={0.28}
+          isFront
+          spinRef={wheelSpinRef}
+          steerRef={steerAngleRef}
+        />
+        <WheelWithRim position={[-1.2, 0.45, 2.35]} radius={0.45} width={0.28} spinRef={wheelSpinRef} />
+        <WheelWithRim position={[1.2, 0.45, 2.35]} radius={0.45} width={0.28} spinRef={wheelSpinRef} />
+        {[-0.62, 0.62].map((x) => (
+          <mesh key={`bus-rev-${x}`} position={[x, 0.92, 3.84]}>
+            <boxGeometry args={[0.18, 0.14, 0.06]} />
+            <meshStandardMaterial color="#f8fafc" emissive="#e2e8f0" emissiveIntensity={reverseIntensity} />
+          </mesh>
+        ))}
       </group>
     );
   }
@@ -452,11 +516,31 @@ export function VehicleMesh({
         );
       })}
 
-      {/* Four Wheels with Alloy Rims */}
-      <WheelWithRim position={[-0.9, 0.35, -1.3]} radius={0.35} width={0.24} />
-      <WheelWithRim position={[0.9, 0.35, -1.3]} radius={0.35} width={0.24} />
-      <WheelWithRim position={[-0.9, 0.35, 1.32]} radius={0.35} width={0.24} />
-      <WheelWithRim position={[0.9, 0.35, 1.32]} radius={0.35} width={0.24} />
+      {/* Four Wheels with Alloy Rims & Reverse Lights */}
+      <WheelWithRim
+        position={[-0.9, 0.35, -1.3]}
+        radius={0.35}
+        width={0.24}
+        isFront
+        spinRef={wheelSpinRef}
+        steerRef={steerAngleRef}
+      />
+      <WheelWithRim
+        position={[0.9, 0.35, -1.3]}
+        radius={0.35}
+        width={0.24}
+        isFront
+        spinRef={wheelSpinRef}
+        steerRef={steerAngleRef}
+      />
+      <WheelWithRim position={[-0.9, 0.35, 1.32]} radius={0.35} width={0.24} spinRef={wheelSpinRef} />
+      <WheelWithRim position={[0.9, 0.35, 1.32]} radius={0.35} width={0.24} spinRef={wheelSpinRef} />
+      {[-0.38, 0.38].map((x) => (
+        <mesh key={`car-rev-${x}`} position={[x, 0.62, 2.12]}>
+          <boxGeometry args={[0.14, 0.1, 0.06]} />
+          <meshStandardMaterial color="#f8fafc" emissive="#e2e8f0" emissiveIntensity={reverseIntensity} />
+        </mesh>
+      ))}
     </group>
   );
 }

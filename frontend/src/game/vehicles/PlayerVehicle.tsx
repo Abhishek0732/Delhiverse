@@ -44,6 +44,7 @@ function ActiveVehicleBody() {
   const forwardSpeedRef = useRef(0);
   const yawRef = useRef(initialTransform.yaw);
   const steerAngleRef = useRef(0);
+  const wheelSpinRef = useRef(0);
   const cameraYawOffsetRef = useRef(shortestAngleDiff(initialTransform.yaw, worldRuntime.camera.yaw));
   const cameraPitchRef = useRef(THREE.MathUtils.clamp(worldRuntime.camera.pitch, 0.12, 0.95));
   const cameraDistRef = useRef(spec.cameraDist);
@@ -55,10 +56,16 @@ function ActiveVehicleBody() {
 
   const [lightState, setLightState] = useState<{
     braking: boolean;
+    reversing: boolean;
     turnSignal: -1 | 0 | 1;
     blink: boolean;
-  }>({ braking: false, turnSignal: 0, blink: false });
-  const lastLightsRef = useRef({ braking: false, turnSignal: 0 as -1 | 0 | 1, blink: false });
+  }>({ braking: false, reversing: false, turnSignal: 0, blink: false });
+  const lastLightsRef = useRef({
+    braking: false,
+    reversing: false,
+    turnSignal: 0 as -1 | 0 | 1,
+    blink: false
+  });
 
   const desiredCamPos = useMemo(() => new THREE.Vector3(), []);
   const lookTarget = useMemo(() => new THREE.Vector3(), []);
@@ -316,6 +323,7 @@ function ActiveVehicleBody() {
     forwardSpeedRef.current = nextSpeed;
     yawRef.current = step.yaw;
     steerAngleRef.current = step.steerAngle;
+    wheelSpinRef.current += (nextSpeed / spec.wheelRadius) * delta;
 
     const currentVel = body.linvel();
     body.setLinvel({ x: nextVx, y: currentVel.y, z: nextVz }, true);
@@ -332,7 +340,8 @@ function ActiveVehicleBody() {
     collisionJoltRef.current *= Math.exp(-12 * delta);
 
     if (chassisGroupRef.current) {
-      const targetRoll = -step.steerAngle * Math.min(1, Math.abs(nextSpeed) / 14) * 0.08;
+      const targetRoll =
+        -step.steerAngle * Math.min(1, Math.abs(nextSpeed) / 14) * spec.rollFactor;
       const targetPitch =
         (input.forward && nextSpeed > 0 ? -0.025 : input.backward || input.jump ? 0.03 : 0) +
         collisionJoltRef.current;
@@ -349,32 +358,39 @@ function ActiveVehicleBody() {
       );
     }
 
-    // Update speed-responsive engine audio
-    audioManager.updateEngine(
-      spec.kind,
-      Math.abs(nextSpeed) / spec.maxForwardSpeed,
-      input.forward || input.backward
-    );
-
-    // Update brake lights & turn indicators only when visual state changes
-    const elapsed = clock.getElapsedTime();
+    // Update speed-responsive engine & tire audio
+    const speedRatio = Math.abs(nextSpeed) / spec.maxForwardSpeed;
     const isBraking =
       input.jump || (input.backward && nextSpeed > 0.4) || (input.forward && nextSpeed < -0.4);
+    audioManager.updateEngine(spec.kind, speedRatio, input.forward || input.backward);
+    audioManager.updateTireSound(
+      speedRatio,
+      isBraking,
+      Math.abs(step.steerAngle) / Math.max(0.1, spec.maxSteer)
+    );
+
+    // Update brake/reverse lights & turn indicators only when visual state changes
+    const elapsed = clock.getElapsedTime();
+    const gear = computeVehicleGear(nextSpeed, spec.maxForwardSpeed, input.jump, input.backward);
+    const isReversing = gear === 'R';
     const turnSignal: -1 | 0 | 1 =
       input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0;
     const blink = turnSignal !== 0 && Math.floor(elapsed * 3.2) % 2 === 0;
     if (
       isBraking !== lastLightsRef.current.braking ||
+      isReversing !== lastLightsRef.current.reversing ||
       turnSignal !== lastLightsRef.current.turnSignal ||
       blink !== lastLightsRef.current.blink
     ) {
-      lastLightsRef.current = { braking: isBraking, turnSignal, blink };
-      setLightState({ braking: isBraking, turnSignal, blink });
+      lastLightsRef.current = { braking: isBraking, reversing: isReversing, turnSignal, blink };
+      setLightState({ braking: isBraking, reversing: isReversing, turnSignal, blink });
     }
 
-    // Throttled HUD telemetry (km/h, brake, gear)
+    // Throttled HUD telemetry (km/h, brake, gear) & gear-shift audio cue
     const kmh = Math.round(Math.abs(nextSpeed) * 3.6);
-    const gear = computeVehicleGear(nextSpeed, spec.maxForwardSpeed, input.jump, input.backward);
+    if (gear !== lastTelemetryRef.current.gear && lastTelemetryRef.current.gear !== 'N') {
+      audioManager.playGearShift();
+    }
     if (
       elapsed - lastTelemetryRef.current.time > 0.08 &&
       (kmh !== lastTelemetryRef.current.kmh ||
@@ -480,9 +496,12 @@ function ActiveVehicleBody() {
           kind={spec.kind}
           headlightsOn={headlightsOn}
           braking={lightState.braking}
+          reversing={lightState.reversing}
           turnSignal={lightState.turnSignal}
           indicatorBlink={lightState.blink}
           paintColor={paintColor}
+          wheelSpinRef={wheelSpinRef}
+          steerAngleRef={steerAngleRef}
         />
         {headlightsOn && (
           <spotLight

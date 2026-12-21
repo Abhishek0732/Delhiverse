@@ -65,6 +65,10 @@ class DelhiAudioManager {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
 
+  private tireSource: AudioBufferSourceNode | null = null;
+  private tireFilter: BiquadFilterNode | null = null;
+  private tireGain: GainNode | null = null;
+
   private citySource: AudioBufferSourceNode | null = null;
   private cityFilter: BiquadFilterNode | null = null;
   private cityGain: GainNode | null = null;
@@ -286,6 +290,7 @@ class DelhiAudioManager {
   }
 
   stopEngine(): void {
+    this.stopTireSound();
     if (!this.ctx || !this.engineOsc) return;
     const now = this.ctx.currentTime;
     const osc = this.engineOsc;
@@ -303,6 +308,78 @@ class DelhiAudioManager {
     } catch {
       // Ignore already-stopped oscillator
     }
+  }
+
+  updateTireSound(speedRatio: number, isBraking: boolean, steerRatio: number): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.isMuted || this.isPaused) {
+      this.stopTireSound();
+      return;
+    }
+
+    const clamped = Math.min(1, Math.max(0, speedRatio));
+    if (clamped < 0.04) {
+      this.stopTireSound();
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+    if (!this.tireSource || !this.tireFilter || !this.tireGain) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(320, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(now);
+
+      this.tireSource = src;
+      this.tireFilter = filter;
+      this.tireGain = gain;
+    }
+
+    const scrub = (isBraking && clamped > 0.12 ? 0.55 : 0) + Math.min(0.45, steerRatio * clamped * 0.5);
+    const targetFreq = 260 + clamped * 420 + scrub * 650;
+    const targetQ = 1.0 + scrub * 2.2;
+    const targetVol = 0.012 * clamped + 0.04 * scrub;
+
+    this.tireFilter.frequency.setTargetAtTime(targetFreq, now, 0.06);
+    this.tireFilter.Q.setTargetAtTime(targetQ, now, 0.06);
+    this.tireGain.gain.setTargetAtTime(targetVol, now, 0.06);
+  }
+
+  private stopTireSound(): void {
+    if (!this.ctx || !this.tireSource) return;
+    const now = this.ctx.currentTime;
+    const src = this.tireSource;
+    const gain = this.tireGain;
+    this.tireSource = null;
+    this.tireFilter = null;
+    this.tireGain = null;
+
+    if (gain) {
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    }
+    try {
+      src.stop(now + 0.07);
+    } catch {
+      // Ignore already-stopped source
+    }
+  }
+
+  playGearShift(): void {
+    if (!this.ctx || !this.sfxGain || this.isMuted || this.isPaused) return;
+    const now = this.ctx.currentTime;
+    this.playTone(135, now, 0.045, 'triangle', 0.05, this.sfxGain);
   }
 
   playMissionCompleteChime(): void {
