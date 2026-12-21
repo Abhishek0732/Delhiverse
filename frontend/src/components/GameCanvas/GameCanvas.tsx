@@ -6,16 +6,51 @@ import { detectDeviceCapabilities } from '../../game/platform/deviceCapabilities
 import { gameInput } from '../../game/systems/InputManager';
 import { useGameStore } from '../../stores/gameStore';
 
-function DprSync() {
+function ViewportResizeSync() {
   const renderScale = useGameStore((s) => s.settings.renderScale);
   const setDpr = useThree((s) => s.setDpr);
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const setSize = useThree((s) => s.setSize);
 
   useEffect(() => {
-    const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const caps = detectDeviceCapabilities();
-    const maxDpr = caps.isMobileOrTabletSize && caps.hasTouch ? 1.65 : 2;
-    setDpr(Math.min(maxDpr, Math.max(0.5, baseDpr * renderScale)));
-  }, [renderScale, setDpr]);
+    let rafId = 0;
+
+    const syncViewport = () => {
+      const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      const caps = detectDeviceCapabilities();
+      const maxDpr = caps.isMobileOrTabletSize && caps.hasTouch ? 1.65 : 2;
+      const targetDpr = Math.min(maxDpr, Math.max(0.5, baseDpr * renderScale));
+      setDpr(targetDpr);
+
+      const width = Math.max(1, window.visualViewport?.width ?? window.innerWidth ?? 1280);
+      const height = Math.max(1, window.visualViewport?.height ?? window.innerHeight ?? 720);
+      setSize(width, height);
+      gl.setPixelRatio(targetDpr);
+      gl.setSize(width, height, false);
+      if ('aspect' in camera && typeof camera.updateProjectionMatrix === 'function') {
+        (camera as THREE.PerspectiveCamera).aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+    };
+
+    const scheduleSync = () => {
+      window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(syncViewport);
+    };
+
+    syncViewport();
+    window.addEventListener('resize', scheduleSync);
+    window.addEventListener('orientationchange', scheduleSync);
+    window.visualViewport?.addEventListener('resize', scheduleSync);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('orientationchange', scheduleSync);
+      window.visualViewport?.removeEventListener('resize', scheduleSync);
+    };
+  }, [renderScale, setDpr, gl, camera, setSize]);
 
   return null;
 }
@@ -142,7 +177,7 @@ export function GameCanvas() {
           }}
           camera={{ fov: 58, near: 0.1, far: 1200, position: [0, 3.5, 31] }}
         >
-          <DprSync />
+          <ViewportResizeSync />
           <GameEngine />
         </Canvas>
       </CanvasErrorBoundary>

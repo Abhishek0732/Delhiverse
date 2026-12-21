@@ -1,10 +1,18 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
 import {
   CENTRAL_DELHI_MISSIONS,
   MISSION_TYPE_LABELS,
   type MissionType
 } from '../../game/missions/missionDefs';
+import { detectDeviceCapabilities } from '../../game/platform/deviceCapabilities';
+import {
+  enterMobileImmersiveMode,
+  exitMobileImmersiveMode,
+  isFullscreenActive,
+  isFullscreenSupported,
+  toggleFullscreenMode
+} from '../../game/platform/mobileDisplay';
 import type {
   GraphicsQuality,
   TouchControlsMode,
@@ -561,6 +569,10 @@ export function MainMenu() {
                   variant="danger"
                   onClick={() => {
                     audioManager.unlock();
+                    const caps = detectDeviceCapabilities();
+                    if (caps.isMobileOrTabletSize && caps.hasTouch) {
+                      void enterMobileImmersiveMode();
+                    }
                     setConfirmNewGame(false);
                     void deleteSavedGame().then(() => startNewGame());
                   }}
@@ -577,6 +589,10 @@ export function MainMenu() {
                   className="dv-rail-btn"
                   onClick={() => {
                     audioManager.unlock();
+                    const caps = detectDeviceCapabilities();
+                    if (caps.isMobileOrTabletSize && caps.hasTouch) {
+                      void enterMobileImmersiveMode();
+                    }
                     void continueSavedGame();
                   }}
                 >
@@ -591,6 +607,10 @@ export function MainMenu() {
                     setConfirmNewGame(true);
                   } else {
                     audioManager.unlock();
+                    const caps = detectDeviceCapabilities();
+                    if (caps.isMobileOrTabletSize && caps.hasTouch) {
+                      void enterMobileImmersiveMode();
+                    }
                     startNewGame();
                   }
                 }}
@@ -602,6 +622,10 @@ export function MainMenu() {
                 className="dv-rail-btn"
                 onClick={() => {
                   audioManager.unlock();
+                  const caps = detectDeviceCapabilities();
+                  if (caps.isMobileOrTabletSize && caps.hasTouch) {
+                    void enterMobileImmersiveMode();
+                  }
                   exploreDelhi();
                 }}
               >
@@ -682,6 +706,18 @@ export function MainMenu() {
 export function PauseMenu() {
   const [confirmExit, setConfirmExit] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [fullscreenOn, setFullscreenOn] = useState(() => isFullscreenActive());
+  const fullscreenSupported = isFullscreenSupported();
+
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreenOn(isFullscreenActive());
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, []);
 
   const menuSubpanel = useGameStore((s) => s.menuSubpanel);
   const activeMission = useGameStore((s) => s.activeMission);
@@ -736,6 +772,7 @@ export function PauseMenu() {
                       variant="danger"
                       onClick={() => {
                         setConfirmExit(false);
+                        void exitMobileImmersiveMode();
                         returnToMainMenu();
                       }}
                     >
@@ -817,6 +854,17 @@ export function PauseMenu() {
                       Restart Mission
                     </GameButton>
                   )}
+                  {fullscreenSupported && (
+                    <GameButton
+                      variant="rail"
+                      className="dv-rail-btn"
+                      onClick={() => {
+                        void toggleFullscreenMode().then((active) => setFullscreenOn(active));
+                      }}
+                    >
+                      {fullscreenOn ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                    </GameButton>
+                  )}
                   <GameButton
                     variant="rail"
                     className="dv-rail-btn"
@@ -824,6 +872,7 @@ export function PauseMenu() {
                       if (hasProgress) {
                         setConfirmExit(true);
                       } else {
+                        void exitMobileImmersiveMode();
                         returnToMainMenu();
                       }
                     }}

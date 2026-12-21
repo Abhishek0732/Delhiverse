@@ -1,0 +1,19 @@
+{
+  "name": "DelhiVerse",
+  "short_name": "DelhiVerse",
+  "description": "Open-world Central Delhi driving and exploration experience.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#171412",
+  "theme_color": "#171412",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

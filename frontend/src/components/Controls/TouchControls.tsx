@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { audioManager } from '../../game/audio/AudioManager';
+import {
+  isFullscreenActive,
+  isFullscreenSupported,
+  toggleFullscreenMode
+} from '../../game/platform/mobileDisplay';
 import { gameInput } from '../../game/systems/InputManager';
 import { useGameStore } from '../../stores/gameStore';
 
@@ -219,6 +224,19 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
     }
   };
 
+  const [fullscreenOn, setFullscreenOn] = useState(() => isFullscreenActive());
+  const fullscreenSupported = isFullscreenSupported();
+
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreenOn(isFullscreenActive());
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, []);
+
   return (
     <div className="touch-overlay">
       {/* Fullscreen touch camera-look & pinch-zoom surface underneath buttons */}
@@ -231,8 +249,20 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
         onLostPointerCapture={handleLookEnd}
       />
 
-      {/* Quick top-right touch action bar (Pause, Garage, Missions, Time, Weather, Mute) */}
+      {/* Quick top-right touch action bar (Pause, Garage, Missions, Time, Weather, Mute, Fullscreen) */}
       <div className="touch-quick-bar" style={{ opacity }}>
+        {fullscreenSupported && (
+          <button
+            type="button"
+            className="touch-pill-btn"
+            onClick={() => {
+              audioManager.unlock();
+              void toggleFullscreenMode().then((active) => setFullscreenOn(active));
+            }}
+          >
+            {fullscreenOn ? 'Exit Full' : 'Full'}
+          </button>
+        )}
         <button
           type="button"
           className="touch-pill-btn"

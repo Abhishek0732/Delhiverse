@@ -6,6 +6,12 @@ import {
   detectDeviceCapabilities,
   shouldShowTouchControls
 } from '../../game/platform/deviceCapabilities';
+import {
+  enterMobileImmersiveMode,
+  isFullscreenSupported,
+  isIosSafariFamily,
+  isStandaloneDisplayMode
+} from '../../game/platform/mobileDisplay';
 import { computeCompassHeading } from '../../game/systems/movementMath';
 import { worldRuntime } from '../../game/systems/worldRuntime';
 import { computeRouteDistance, findRoadRoute } from '../../game/world/roadGraph';
@@ -89,12 +95,20 @@ export function HUD() {
   const [portraitDismissed, setPortraitDismissed] = useState(false);
 
   useEffect(() => {
-    const updateCaps = () => setDeviceCaps(detectDeviceCapabilities());
+    const updateCaps = () => {
+      const next = detectDeviceCapabilities();
+      setDeviceCaps(next);
+      if (next.orientation === 'landscape') {
+        setPortraitDismissed(false);
+      }
+    };
     window.addEventListener('resize', updateCaps);
     window.addEventListener('orientationchange', updateCaps);
+    window.visualViewport?.addEventListener('resize', updateCaps);
     return () => {
       window.removeEventListener('resize', updateCaps);
       window.removeEventListener('orientationchange', updateCaps);
+      window.visualViewport?.removeEventListener('resize', updateCaps);
     };
   }, []);
 
@@ -315,15 +329,41 @@ export function HUD() {
       </div>
 
       {showPortraitPrompt && (
-        <div className="hud-rotate-banner" role="status">
-          <span>Landscape mode is recommended for driving and camera controls.</span>
-          <button
-            type="button"
-            className="menu-link-btn"
-            onClick={() => setPortraitDismissed(true)}
-          >
-            Continue
-          </button>
+        <div className="dv-rotate-overlay" role="dialog" aria-label="Rotate device to landscape">
+          <div className="dv-rotate-card">
+            <div className="dv-rotate-icon" aria-hidden="true">
+              📱 ↻
+            </div>
+            <div className="hud-eyebrow">LANDSCAPE RECOMMENDED</div>
+            <h2 className="dv-rotate-title">Rotate Your Phone</h2>
+            <p className="dv-rotate-copy">
+              Turn your device sideways for full-screen driving, camera look, and touch controls.
+              {isIosSafariFamily() && !isStandaloneDisplayMode()
+                ? ' On iPhone, you can also Share → Add to Home Screen for standalone view.'
+                : ''}
+            </p>
+            <div className="dv-rotate-actions">
+              {isFullscreenSupported() && (
+                <button
+                  type="button"
+                  className="dv-btn dv-btn-primary"
+                  onClick={() => {
+                    audioManager.unlock();
+                    void enterMobileImmersiveMode();
+                  }}
+                >
+                  Enter Fullscreen
+                </button>
+              )}
+              <button
+                type="button"
+                className="dv-btn dv-btn-secondary"
+                onClick={() => setPortraitDismissed(true)}
+              >
+                Continue in Portrait
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

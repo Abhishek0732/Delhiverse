@@ -13,7 +13,9 @@ body,
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   background: #171412;
   color: #f8f5ef;
@@ -33,9 +35,12 @@ input:focus-visible,
 }
 
 .app-shell {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .hud-overlay {
@@ -1676,7 +1681,7 @@ input:focus-visible,
   align-items: center;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px) and (orientation: portrait) {
   .dv-pause-grid,
   .dv-map-layout {
     grid-template-columns: 1fr;
@@ -1684,5 +1689,104 @@ input:focus-visible,
 
   .dv-stats-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Rotate-to-Landscape Overlay (Mobile Portrait Gameplay) */
+.dv-rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: rgba(13, 12, 11, 0.84);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.dv-rotate-card {
+  width: min(380px, 100%);
+  padding: 24px 22px;
+  background: var(--dv-surface-panel);
+  border: 1px solid var(--dv-border-subtle);
+  border-top: 3px solid var(--dv-amber-bright);
+  border-radius: var(--dv-radius-md);
+  box-shadow: var(--dv-shadow-panel);
+  text-align: center;
+}
+
+.dv-rotate-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.dv-rotate-title {
+  margin: 6px 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--dv-text-primary);
+}
+
+.dv-rotate-copy {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dv-text-secondary);
+}
+
+.dv-rotate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Dedicated Phone Landscape Layout (844x390, 932x430, etc.) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .dv-main-rail {
+    width: min(340px, 52vw);
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top)) 18px max(12px, env(safe-area-inset-bottom))
+      max(18px, env(safe-area-inset-left));
+  }
+
+  .dv-hero-title {
+    font-size: 1.6rem;
+    margin: 2px 0 4px;
+  }
+
+  .dv-accent-divider {
+    margin-bottom: 6px;
+  }
+
+  .dv-main-rail .menu-body-copy {
+    display: none;
+  }
+
+  .dv-rail-nav {
+    gap: 6px;
+  }
+
+  .dv-pause-panel,
+  .dv-modal-card,
+  .dv-map-modal {
+    max-height: 94dvh;
+  }
+
+  .dv-map-canvas {
+    max-height: 62dvh;
+  }
+
+  .touch-bottom-row {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .hud-touch-active .hud-speedometer {
+    margin-bottom: 118px;
+    padding: 6px 10px;
   }
 }
