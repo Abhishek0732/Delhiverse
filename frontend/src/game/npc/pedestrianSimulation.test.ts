@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computePedestrianHornSpeedMultiplier,
+  computePedestrianSideStep,
   isPedestrianBlocked,
   PEDESTRIAN_CAPS,
   SHOPPER_CAPS,
@@ -33,5 +34,11 @@ describe('pedestrianSimulation', () => {
     expect(computePedestrianHornSpeedMultiplier(0, 0, 0, 8, true)).toBeCloseTo(1.55, 5);
     expect(computePedestrianHornSpeedMultiplier(0, 0, 0, 30, true)).toBe(1.0);
     expect(computePedestrianHornSpeedMultiplier(0, 0, 0, 8, false)).toBe(1.0);
+  });
+
+  it('computes lateral separation when two pedestrians approach closely', () => {
+    expect(computePedestrianSideStep(10.4, 20, 10.0, 20)).toBeGreaterThan(0);
+    expect(computePedestrianSideStep(9.6, 20, 10.0, 20)).toBeLessThan(0);
+    expect(computePedestrianSideStep(15, 20, 10, 20)).toBe(0);
   });
 });

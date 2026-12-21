@@ -13,6 +13,7 @@ import {
 export function MissionManager() {
   const ringRef = useRef<THREE.Mesh>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
+  const passengerRef = useRef<THREE.Group>(null);
   const stopHintShownRef = useRef(false);
 
   const screen = useGameStore((s) => s.screen);
@@ -46,6 +47,14 @@ export function MissionManager() {
     }
     if (beaconRef.current) {
       beaconRef.current.scale.setScalar(1 + Math.sin(t * 3.5) * 0.08);
+    }
+    if (passengerRef.current) {
+      const px = activeMission.targetPos[0] + 3.2;
+      const pz = activeMission.targetPos[2] + 1.8;
+      passengerRef.current.rotation.y = Math.atan2(
+        worldRuntime.player.x - px,
+        worldRuntime.player.z - pz
+      );
     }
 
     if (activeMission.timeLimitSec !== null) {
@@ -111,7 +120,7 @@ export function MissionManager() {
     <group>
       <group position={[tx, 0.08, tz]}>
         {showWaitingPassenger && (
-          <group position={[3.2, 0.84, 1.8]} rotation={[0, -Math.PI / 4, 0]}>
+          <group ref={passengerRef} position={[3.2, 0.84, 1.8]} rotation={[0, -Math.PI / 4, 0]}>
             <HumanCharacter
               shirtColor="#f59e0b"
               pantsColor="#1e293b"

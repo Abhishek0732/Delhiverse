@@ -7,6 +7,7 @@ import { HumanCharacter } from '../player/HumanCharacter';
 import { worldRuntime } from '../systems/worldRuntime';
 import {
   computePedestrianHornSpeedMultiplier,
+  computePedestrianSideStep,
   isPedestrianBlocked,
   NPC_ACTIVE_RADIUS,
   NPC_NEAR_SIM_RADIUS,
@@ -20,6 +21,7 @@ interface PedestrianAgent {
   pantsColor: string;
   kind: 'promenade' | 'plaza' | 'district';
   x: number;
+  baseX: number;
   z: number;
   dir: number;
   minZ: number;
@@ -44,6 +46,7 @@ function createPedestrians(): PedestrianAgent[] {
       pantsColor: pants[i % pants.length],
       kind: 'promenade',
       x: side + (i % 3) * 0.7,
+      baseX: side + (i % 3) * 0.7,
       z: zStart,
       dir: i % 2 === 0 ? 1 : -1,
       minZ: 2,
@@ -62,6 +65,7 @@ function createPedestrians(): PedestrianAgent[] {
       pantsColor: pants[(i + 1) % pants.length],
       kind: 'plaza',
       x: 0,
+      baseX: 0,
       z: -95,
       dir: i % 2 === 0 ? 1 : -1,
       minZ: 0,
@@ -88,6 +92,7 @@ function createPedestrians(): PedestrianAgent[] {
       pantsColor: pants[(idx + 2) % pants.length],
       kind: 'district',
       x: d.x,
+      baseX: d.x,
       z: d.z,
       dir: idx % 2 === 0 ? 1 : -1,
       minZ: d.minZ,
@@ -196,6 +201,12 @@ export function PedestrianSystem() {
         } else {
           const effSpeed = p.speed * hornMult;
           speedRefs[i].current = effSpeed;
+          let sideStep = 0;
+          for (let j = 0; j < maxActive && j < peds.length; j++) {
+            if (j === i) continue;
+            sideStep += computePedestrianSideStep(p.x, p.z, peds[j].x, peds[j].z);
+          }
+          p.x += (Math.max(-1.1, Math.min(1.1, sideStep)) + (p.baseX - p.x) * 0.85) * stepDt;
           p.z += p.dir * effSpeed * stepDt;
           if (p.z > p.maxZ) p.dir = -1;
           if (p.z < p.minZ) p.dir = 1;

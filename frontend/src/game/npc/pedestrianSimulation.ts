@@ -59,3 +59,22 @@ export function computePedestrianHornSpeedMultiplier(
   if (!hornActive) return 1.0;
   return Math.hypot(px - vehicleX, pz - vehicleZ) <= radius ? 1.55 : 1.0;
 }
+
+/**
+ * Computes a gentle lateral X separation velocity so sidewalk pedestrians step around
+ * nearby walkers instead of clipping through each other.
+ */
+export function computePedestrianSideStep(
+  px: number,
+  pz: number,
+  otherX: number,
+  otherZ: number,
+  minSpacing = 1.45
+): number {
+  const dx = px - otherX;
+  const dz = pz - otherZ;
+  const dist = Math.hypot(dx, dz);
+  if (dist >= minSpacing || dist < 0.001) return 0;
+  const push = (1 - dist / minSpacing) * 1.1;
+  return dx >= 0 ? push : -push;
+}
