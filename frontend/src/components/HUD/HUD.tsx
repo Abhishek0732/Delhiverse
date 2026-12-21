@@ -20,6 +20,9 @@ interface DebugTelemetry {
   yawDeg: number;
   grounded: boolean;
   speedMs: number;
+  drawCalls: number;
+  triangles: number;
+  vehicles: number;
 }
 
 const TIME_LABELS: Record<TimeOfDay, string> = {
@@ -101,7 +104,10 @@ export function HUD() {
     z: 24,
     yawDeg: 180,
     grounded: true,
-    speedMs: 0
+    speedMs: 0,
+    drawCalls: 0,
+    triangles: 0,
+    vehicles: 0
   });
 
   // Auto-dismiss mission feedback toast after 4 seconds
@@ -152,7 +158,10 @@ export function HUD() {
         z: src.z,
         yawDeg: Math.round((src.yaw * 180) / Math.PI),
         grounded: worldRuntime.playerGrounded,
-        speedMs: mode === 'driving' ? worldRuntime.vehicleSpeedMs : 0
+        speedMs: mode === 'driving' ? worldRuntime.vehicleSpeedMs : 0,
+        drawCalls: worldRuntime.renderInfo.calls,
+        triangles: worldRuntime.renderInfo.triangles,
+        vehicles: worldRuntime.vehicles.length
       });
     };
     sample();
@@ -265,6 +274,10 @@ export function HUD() {
               : `Grounded: ${debugInfo.grounded ? 'yes' : 'no'}`}
           </div>
           <div>District: {currentDistrict}</div>
+          <div>
+            Render: {debugInfo.drawCalls} calls • {Math.round(debugInfo.triangles / 1000)}k tris •{' '}
+            {debugInfo.vehicles} vehicles
+          </div>
         </div>
       )}
 

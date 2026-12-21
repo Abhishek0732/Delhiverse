@@ -53,5 +53,6 @@ export const worldRuntime = {
   trafficBlips: [] as TrafficBlip[],
   signalPhase: 'ns-green' as SignalPhase,
   signalClock: 0,
-  hornActive: false
+  hornActive: false,
+  renderInfo: { calls: 0, triangles: 0 }
 };

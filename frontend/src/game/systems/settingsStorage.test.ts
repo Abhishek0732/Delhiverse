@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_GAME_SETTINGS,
   GameSettingsSchema,
+  getDeviceAdaptiveDefaultSettings,
   hasSavedGame,
   loadSettings,
   SAVE_STORAGE_KEY,
@@ -46,5 +47,22 @@ describe('settingsStorage', () => {
     expect(hasSavedGame()).toBe(false);
     store.set(SAVE_STORAGE_KEY, '{"version":1}');
     expect(hasSavedGame()).toBe(true);
+  });
+
+  it('selects conservative device-adaptive defaults on mobile/tablet touch devices', () => {
+    const mobile = getDeviceAdaptiveDefaultSettings({
+      isMobileOrTabletSize: true,
+      hasTouch: true
+    });
+    expect(mobile.graphicsQuality).toBe('medium');
+    expect(mobile.renderScale).toBe(0.85);
+    expect(mobile.trafficDensity).toBe('medium');
+    expect(mobile.weatherEffects).toBe('reduced');
+
+    const desktop = getDeviceAdaptiveDefaultSettings({
+      isMobileOrTabletSize: false,
+      hasTouch: false
+    });
+    expect(desktop).toEqual(DEFAULT_GAME_SETTINGS);
   });
 });

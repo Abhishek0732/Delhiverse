@@ -2,6 +2,7 @@ import { Component, type ReactNode, useEffect, useRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GameEngine } from '../../game/engine/GameEngine';
+import { detectDeviceCapabilities } from '../../game/platform/deviceCapabilities';
 import { gameInput } from '../../game/systems/InputManager';
 import { useGameStore } from '../../stores/gameStore';
 
@@ -11,7 +12,9 @@ function DprSync() {
 
   useEffect(() => {
     const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    setDpr(Math.min(2, Math.max(0.5, baseDpr * renderScale)));
+    const caps = detectDeviceCapabilities();
+    const maxDpr = caps.isMobileOrTabletSize && caps.hasTouch ? 1.65 : 2;
+    setDpr(Math.min(maxDpr, Math.max(0.5, baseDpr * renderScale)));
   }, [renderScale, setDpr]);
 
   return null;

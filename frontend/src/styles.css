@@ -17,6 +17,19 @@ body,
   color: #f8f5ef;
 }
 
+button,
+input,
+[tabindex] {
+  font-family: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
+
 .app-shell {
   position: relative;
   width: 100%;

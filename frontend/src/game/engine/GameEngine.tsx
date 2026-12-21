@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useGameStore } from '../../stores/gameStore';
 import { audioManager } from '../audio/AudioManager';
 import { DelhiEnvironment } from '../environment/DelhiEnvironment';
@@ -21,6 +21,16 @@ export function GameEngine() {
   const isPaused = useGameStore((s) => s.isPaused);
   const sessionId = useGameStore((s) => s.sessionId);
   const effectivePaused = screen !== 'playing' || isPaused;
+  const perfAccumRef = useRef(0);
+
+  useFrame((_, delta) => {
+    perfAccumRef.current += delta;
+    if (perfAccumRef.current >= 0.5) {
+      perfAccumRef.current = 0;
+      worldRuntime.renderInfo.calls = gl.info.render.calls;
+      worldRuntime.renderInfo.triangles = gl.info.render.triangles;
+    }
+  });
 
   useEffect(() => {
     gameInput.setHotkeys({

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { TouchControlsMode } from '../platform/deviceCapabilities';
+import {
+  detectDeviceCapabilities,
+  type DeviceCapabilities,
+  type TouchControlsMode
+} from '../platform/deviceCapabilities';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type TrafficDensity = 'low' | 'medium' | 'high';
@@ -42,19 +46,38 @@ export const SETTINGS_STORAGE_KEY = 'delhiverse.settings.v1';
 export const SAVE_STORAGE_KEY = 'delhiverse.save.v1';
 
 /**
- * Loads validated user preferences from LocalStorage, falling back cleanly to defaults.
+ * Returns conservative device-adaptive defaults on first run (without overriding player preferences).
+ */
+export function getDeviceAdaptiveDefaultSettings(
+  caps: Pick<DeviceCapabilities, 'isMobileOrTabletSize' | 'hasTouch'> = detectDeviceCapabilities()
+): GameSettings {
+  if (caps.isMobileOrTabletSize && caps.hasTouch) {
+    return {
+      ...DEFAULT_GAME_SETTINGS,
+      graphicsQuality: 'medium',
+      renderScale: 0.85,
+      trafficDensity: 'medium',
+      weatherEffects: 'reduced'
+    };
+  }
+  return { ...DEFAULT_GAME_SETTINGS };
+}
+
+/**
+ * Loads validated user preferences from LocalStorage, falling back cleanly to device-adaptive defaults.
  */
 export function loadSettings(): GameSettings {
+  const fallback = getDeviceAdaptiveDefaultSettings();
   if (typeof window === 'undefined' || !window.localStorage) {
-    return { ...DEFAULT_GAME_SETTINGS };
+    return fallback;
   }
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_GAME_SETTINGS };
+    if (!raw) return fallback;
     const parsed = GameSettingsSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : { ...DEFAULT_GAME_SETTINGS };
+    return parsed.success ? parsed.data : fallback;
   } catch {
-    return { ...DEFAULT_GAME_SETTINGS };
+    return fallback;
   }
 }
 
