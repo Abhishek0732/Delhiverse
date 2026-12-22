@@ -108,4 +108,20 @@ describe('InputManager', () => {
     expect(snap.backward).toBe(false);
     expect(onHornStop).toHaveBeenCalledTimes(2);
   });
+
+  it('persists toggle sprint across pause/unpause while clearing transient keys', () => {
+    const input = new InputManager();
+    input.setTouchSprintEnabled(true);
+    expect(input.getSnapshot().sprint).toBe(true);
+
+    input.setPaused(true);
+    expect(input.getSnapshot().sprint).toBe(false);
+
+    input.setPaused(false);
+    expect(input.isTouchSprintEnabled()).toBe(true);
+    expect(input.getSnapshot().sprint).toBe(true);
+
+    input.setTouchSprintEnabled(false);
+    expect(input.getSnapshot().sprint).toBe(false);
+  });
 });

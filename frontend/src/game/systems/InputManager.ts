@@ -63,6 +63,7 @@ export class InputManager {
   private touchMoveX = 0;
   private touchMoveY = 0;
   private touchSprint = false;
+  private touchSprintEnabled = false;
   private touchJump = false;
   private touchForward = false;
   private touchBackward = false;
@@ -176,6 +177,14 @@ export class InputManager {
     this.touchMoveY = Math.max(-1, Math.min(1, y));
   }
 
+  setTouchSprintEnabled(enabled: boolean): void {
+    this.touchSprintEnabled = enabled;
+  }
+
+  isTouchSprintEnabled(): boolean {
+    return this.touchSprintEnabled;
+  }
+
   setTouchDirectional(
     dir: 'forward' | 'backward' | 'left' | 'right' | 'sprint' | 'jump',
     active: boolean
@@ -266,7 +275,11 @@ export class InputManager {
       right: kbRight || this.touchRight || this.touchMoveX > 0.25,
       moveX,
       moveY,
-      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint,
+      sprint:
+        this.keys.has('ShiftLeft') ||
+        this.keys.has('ShiftRight') ||
+        this.touchSprint ||
+        this.touchSprintEnabled,
       jump: this.jumpQueued || this.keys.has('Space') || this.touchJump,
       interact: this.interactQueued,
       reset: this.resetQueued

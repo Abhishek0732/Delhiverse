@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { gameInput } from '../game/systems/InputManager';
 import type {
   MissionCheckpoint,
   MissionDef,
@@ -102,6 +103,7 @@ interface GameState {
   districtLabel: string;
   interactionPrompt: string | null;
   fps: number;
+  sprintEnabled: boolean;
   isSprinting: boolean;
   isMuted: boolean;
   speedKmh: number;
@@ -151,6 +153,8 @@ interface GameState {
   setDistrict: (id: DistrictId, label: string) => void;
   setInteractionPrompt: (prompt: string | null) => void;
   setFps: (fps: number) => void;
+  setSprintEnabled: (enabled: boolean) => void;
+  toggleSprintEnabled: () => boolean;
   setSprinting: (sprinting: boolean) => void;
   toggleMuted: () => void;
   setHonking: (honking: boolean) => void;
@@ -187,6 +191,7 @@ function resetRuntimeWorld(): void {
   worldRuntime.activeVehicleKind = 'cruiser';
   worldRuntime.activeVehiclePaintColor = undefined;
   worldRuntime.hornActive = false;
+  gameInput.setTouchSprintEnabled(false);
 }
 
 const DEFAULT_VEHICLE_PAINTS: Record<VehicleKind, string> = {
@@ -268,6 +273,8 @@ function applySavedDataToStore(
     isMuted: data.isMuted,
     activeMission: null,
     missionStatus: 'idle',
+    sprintEnabled: false,
+    isSprinting: false,
     missionBanner: 'Saved progress restored'
   }));
 }
@@ -297,6 +304,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   districtLabel: 'Kartavya Path — Central Delhi',
   interactionPrompt: null,
   fps: 60,
+  sprintEnabled: false,
   isSprinting: false,
   isMuted: false,
   speedKmh: 0,
@@ -338,6 +346,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentDistrict: 'kartavya-path',
       districtLabel: 'Kartavya Path — Central Delhi',
       interactionPrompt: null,
+      sprintEnabled: false,
       isSprinting: false,
       speedKmh: 0,
       handbrakeActive: false,
@@ -373,6 +382,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentDistrict: 'kartavya-path',
       districtLabel: 'Kartavya Path — Central Delhi',
       interactionPrompt: null,
+      sprintEnabled: false,
       isSprinting: false,
       speedKmh: 0,
       handbrakeActive: false,
@@ -449,6 +459,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       pausedAtMs: null,
       mode: 'on-foot',
       interactionPrompt: null,
+      sprintEnabled: false,
       isSprinting: false,
       speedKmh: 0,
       handbrakeActive: false,
@@ -590,6 +601,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       worldRuntime.activeVehiclePaintColor = colorHex;
       worldRuntime.vehicle = { x: spawnX, y: 0.9, z: spawnZ, yaw: spawnYaw };
       worldRuntime.isVehicleOccupied = true;
+      gameInput.setTouchSprintEnabled(false);
 
       return {
         selectedGarageVehicle: kind,
@@ -599,6 +611,8 @@ export const useGameStore = create<GameState>((set, get) => ({
         pausedAtMs: null,
         menuSubpanel: 'none',
         mode: 'driving',
+        sprintEnabled: false,
+        isSprinting: false,
         activeVehicleLabel: VEHICLE_SPECS[kind].label,
         speedKmh: 0,
         vehicleGear: 'N',
@@ -609,15 +623,20 @@ export const useGameStore = create<GameState>((set, get) => ({
     }),
   showStatusBanner: (missionBanner) => set({ missionBanner }),
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
-  setMode: (mode, vehicleLabel) =>
+  setMode: (mode, vehicleLabel) => {
+    if (mode === 'driving') {
+      gameInput.setTouchSprintEnabled(false);
+    }
     set((state) => ({
       mode,
       activeVehicleLabel: vehicleLabel ?? state.activeVehicleLabel,
+      ...(mode === 'driving' ? { sprintEnabled: false, isSprinting: false } : {}),
       speedKmh: 0,
       vehicleGear: 'N',
       handbrakeActive: false,
       isHonking: false
-    })),
+    }));
+  },
   cycleTimeOfDay: () =>
     set((state) => {
       const idx = TIME_CYCLE_ORDER.indexOf(state.timeOfDay);
@@ -653,6 +672,16 @@ export const useGameStore = create<GameState>((set, get) => ({
     }),
   setInteractionPrompt: (interactionPrompt) => set({ interactionPrompt }),
   setFps: (fps) => set({ fps }),
+  setSprintEnabled: (sprintEnabled) => {
+    gameInput.setTouchSprintEnabled(sprintEnabled);
+    set({ sprintEnabled });
+  },
+  toggleSprintEnabled: () => {
+    const next = !get().sprintEnabled;
+    gameInput.setTouchSprintEnabled(next);
+    set({ sprintEnabled: next });
+    return next;
+  },
   setSprinting: (isSprinting) => set({ isSprinting }),
   toggleMuted: () => set((state) => ({ isMuted: !state.isMuted })),
   setHonking: (isHonking) => set({ isHonking }),

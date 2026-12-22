@@ -180,4 +180,28 @@ describe('gameStore menu, pause, settings & mission progression', () => {
     expect(useGameStore.getState().vehicleGear).toBe('3');
     expect(useGameStore.getState().vehicleRpm).toBe(74);
   });
+
+  it('toggles sprintEnabled and resets it on entering a vehicle or starting a new game', () => {
+    useGameStore.getState().exploreDelhi();
+    expect(useGameStore.getState().sprintEnabled).toBe(false);
+
+    const enabled = useGameStore.getState().toggleSprintEnabled();
+    expect(enabled).toBe(true);
+    expect(useGameStore.getState().sprintEnabled).toBe(true);
+
+    // Entering driving mode resets sprintEnabled
+    useGameStore.getState().setMode('driving', 'Delhi Cruiser');
+    expect(useGameStore.getState().sprintEnabled).toBe(false);
+
+    // Exiting vehicle keeps sprintEnabled false until toggled back on
+    useGameStore.getState().setMode('on-foot');
+    expect(useGameStore.getState().sprintEnabled).toBe(false);
+
+    useGameStore.getState().toggleSprintEnabled();
+    expect(useGameStore.getState().sprintEnabled).toBe(true);
+
+    // Starting a new game resets sprintEnabled
+    useGameStore.getState().startNewGame();
+    expect(useGameStore.getState().sprintEnabled).toBe(false);
+  });
 });

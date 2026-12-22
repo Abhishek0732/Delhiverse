@@ -157,6 +157,8 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
   const mode = useGameStore((s) => s.mode);
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
   const cameraMode = useGameStore((s) => s.cameraMode);
+  const sprintEnabled = useGameStore((s) => s.sprintEnabled);
+  const toggleSprintEnabled = useGameStore((s) => s.toggleSprintEnabled);
   const toggleCameraMode = useGameStore((s) => s.toggleCameraMode);
   const isMuted = useGameStore((s) => s.isMuted);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
@@ -224,7 +226,30 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
   };
 
   const [fullscreenOn, setFullscreenOn] = useState(() => isFullscreenActive());
+  const [sprintFeedback, setSprintFeedback] = useState<'SPRINT ON' | 'SPRINT OFF' | null>(null);
+  const sprintFeedbackTimerRef = useRef<number | null>(null);
   const fullscreenSupported = isFullscreenSupported();
+
+  useEffect(() => {
+    return () => {
+      if (sprintFeedbackTimerRef.current !== null) {
+        window.clearTimeout(sprintFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSprintToggle = () => {
+    audioManager.unlock();
+    const next = toggleSprintEnabled();
+    setSprintFeedback(next ? 'SPRINT ON' : 'SPRINT OFF');
+    if (sprintFeedbackTimerRef.current !== null) {
+      window.clearTimeout(sprintFeedbackTimerRef.current);
+    }
+    sprintFeedbackTimerRef.current = window.setTimeout(() => {
+      setSprintFeedback(null);
+      sprintFeedbackTimerRef.current = null;
+    }, 1300);
+  };
 
   useEffect(() => {
     const syncFullscreen = () => setFullscreenOn(isFullscreenActive());
@@ -339,6 +364,15 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
           </div>
 
           <div className="touch-right-pad" style={{ opacity }}>
+            {sprintFeedback && (
+              <div
+                className={`touch-sprint-feedback ${sprintEnabled ? 'active' : ''}`}
+                role="status"
+                aria-live="polite"
+              >
+                {sprintFeedback}
+              </div>
+            )}
             {interactionPrompt && (
               <button
                 type="button"
@@ -351,10 +385,30 @@ export function TouchControls({ opacity, joystickScale }: TouchControlsProps) {
                 Enter
               </button>
             )}
-            <HoldTouchButton
-              label="Sprint"
-              onActiveChange={(active) => gameInput.setTouchDirectional('sprint', active)}
-            />
+            <button
+              type="button"
+              aria-pressed={sprintEnabled}
+              aria-label={sprintEnabled ? 'Sprint ON, tap to turn off' : 'Sprint OFF, tap to turn on'}
+              className={`touch-btn touch-sprint-toggle ${sprintEnabled ? 'active' : ''}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleSprintToggle();
+              }}
+            >
+              <span className="touch-sprint-dot" aria-hidden="true" />
+              <svg
+                className="touch-sprint-icon"
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
+              </svg>
+              <span className="touch-sprint-state">{sprintEnabled ? 'ON' : 'OFF'}</span>
+            </button>
             <HoldTouchButton
               label="Jump"
               className="touch-primary"
