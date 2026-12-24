@@ -18,7 +18,7 @@ export interface HorizontalVelocity {
 }
 
 export const WALK_SPEED = 5.5;
-export const SPRINT_SPEED = 9.6;
+export const SPRINT_SPEED = 15.0;
 
 /**
  * Computes camera-relative XZ movement velocity and facing yaw from digital or analog inputs.

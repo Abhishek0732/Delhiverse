@@ -265,11 +265,16 @@ export class InputManager {
     const touchBtnX = (this.touchRight ? 1 : 0) - (this.touchLeft ? 1 : 0);
     const touchBtnY = (this.touchForward ? 1 : 0) - (this.touchBackward ? 1 : 0);
 
-    const moveX = Math.max(-1, Math.min(1, kbX + touchBtnX + this.touchMoveX));
-    const moveY = Math.max(-1, Math.min(1, kbY + touchBtnY + this.touchMoveY));
+    const rawMoveX = Math.max(-1, Math.min(1, kbX + touchBtnX + this.touchMoveX));
+    const rawMoveY = Math.max(-1, Math.min(1, kbY + touchBtnY + this.touchMoveY));
+    const autoSprintForward =
+      this.touchSprintEnabled && Math.hypot(rawMoveX, rawMoveY) < 0.05;
+
+    const moveX = rawMoveX;
+    const moveY = autoSprintForward ? 1 : rawMoveY;
 
     const snapshot: InputSnapshot = {
-      forward: kbForward || this.touchForward || this.touchMoveY > 0.25,
+      forward: kbForward || this.touchForward || this.touchMoveY > 0.25 || autoSprintForward,
       backward: kbBackward || this.touchBackward || this.touchMoveY < -0.25,
       left: kbLeft || this.touchLeft || this.touchMoveX < -0.25,
       right: kbRight || this.touchRight || this.touchMoveX > 0.25,

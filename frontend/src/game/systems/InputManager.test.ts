@@ -109,19 +109,36 @@ describe('InputManager', () => {
     expect(onHornStop).toHaveBeenCalledTimes(2);
   });
 
-  it('persists toggle sprint across pause/unpause while clearing transient keys', () => {
+  it('persists toggle sprint across pause/unpause, auto-runs forward when idle, and yields to manual input', () => {
     const input = new InputManager();
     input.setTouchSprintEnabled(true);
-    expect(input.getSnapshot().sprint).toBe(true);
+    let snap = input.getSnapshot();
+    expect(snap.sprint).toBe(true);
+    expect(snap.forward).toBe(true);
+    expect(snap.moveY).toBe(1);
+
+    input.setTouchAxes(0.6, -0.5);
+    snap = input.getSnapshot();
+    expect(snap.sprint).toBe(true);
+    expect(snap.moveX).toBeCloseTo(0.6, 5);
+    expect(snap.moveY).toBeCloseTo(-0.5, 5);
 
     input.setPaused(true);
-    expect(input.getSnapshot().sprint).toBe(false);
+    snap = input.getSnapshot();
+    expect(snap.sprint).toBe(false);
+    expect(snap.forward).toBe(false);
 
     input.setPaused(false);
     expect(input.isTouchSprintEnabled()).toBe(true);
-    expect(input.getSnapshot().sprint).toBe(true);
+    snap = input.getSnapshot();
+    expect(snap.sprint).toBe(true);
+    expect(snap.forward).toBe(true);
+    expect(snap.moveY).toBe(1);
 
     input.setTouchSprintEnabled(false);
-    expect(input.getSnapshot().sprint).toBe(false);
+    snap = input.getSnapshot();
+    expect(snap.sprint).toBe(false);
+    expect(snap.forward).toBe(false);
+    expect(snap.moveY).toBe(0);
   });
 });
