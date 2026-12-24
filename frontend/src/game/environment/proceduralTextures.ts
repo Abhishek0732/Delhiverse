@@ -272,6 +272,148 @@ export function getWaterBumpTexture(rx = 6, ry = 18): THREE.CanvasTexture | null
 }
 
 /**
+ * Seamless tangent-space RGB wave normal map for canal and river water surfaces.
+ */
+export function getWaterNormalTexture(rx = 4, ry = 16): THREE.CanvasTexture | null {
+  const key = `water-normal-${rx}-${ry}`;
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const size = 256;
+  const res = createCanvas(size);
+  if (!res) return null;
+  const [canvas, ctx] = res;
+
+  // Periodic multi-directional wave components (integer cycles for exact tiling)
+  const waves: ReadonlyArray<[number, number, number, number]> = [
+    [2, 3, 0.22, 0.4],
+    [-3, 2, 0.18, 1.7],
+    [5, 4, 0.11, 2.9],
+    [-4, 6, 0.09, 0.8],
+    [7, -5, 0.065, 4.1],
+    [9, 8, 0.045, 2.2],
+    [-11, 7, 0.035, 5.0],
+    [13, -10, 0.025, 1.3]
+  ];
+
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const twoPi = Math.PI * 2;
+  const strength = 0.22;
+
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      let dhdu = 0;
+      let dhdv = 0;
+
+      for (let w = 0; w < waves.length; w++) {
+        const [kx, ky, amp, phase] = waves[w];
+        const arg = twoPi * (kx * u + ky * v) + phase;
+        const c = Math.cos(arg) * amp * twoPi;
+        dhdu += c * kx;
+        dhdv += c * ky;
+      }
+
+      // Canvas y increases downward (opposite UV v when flipY = true)
+      const nxRaw = -dhdu * strength;
+      const nyRaw = dhdv * strength;
+      const invLen = 1 / Math.hypot(nxRaw, nyRaw, 1);
+      const nx = nxRaw * invLen;
+      const ny = nyRaw * invLen;
+      const nz = invLen;
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round((nx * 0.5 + 0.5) * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.5 + 0.5) * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = configureRepeat(new THREE.CanvasTexture(canvas), rx, ry, false);
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Subtle, finely-textured damp-asphalt roughness variation (values tightly banded in 0.24–0.48
+ * to avoid visible repeating puddle spots when tiled along long roads).
+ */
+export function getWetPuddleRoughnessTexture(rx = 4, ry = 34): THREE.CanvasTexture | null {
+  const key = `wet-puddle-roughness-${rx}-${ry}`;
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const size = 256;
+  const res = createCanvas(size);
+  if (!res) return null;
+  const [canvas, ctx] = res;
+  const rand = seededRand(909);
+
+  // Subtle multi-octave damp streaks (mostly longitudinal along road flow, low contrast)
+  const streaks: ReadonlyArray<[number, number, number, number]> = [
+    [1, 0, 0.032, 0.5],
+    [2, 0, 0.024, 1.9],
+    [3, 1, 0.018, 3.1],
+    [-2, 2, 0.014, 0.8],
+    [5, -3, 0.01, 2.4]
+  ];
+
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const twoPi = Math.PI * 2;
+
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+
+      let streakOffset = 0;
+      for (let s = 0; s < streaks.length; s++) {
+        const [kx, ky, amp, phase] = streaks[s];
+        streakOffset += amp * Math.sin(twoPi * (kx * u + ky * v) + phase);
+      }
+
+      // Fine mineral aggregate micro-roughness (tightly banded within 0.24 - 0.48 => byte 61 - 122)
+      const fineGrain = (rand() - 0.5) * 0.11 + (rand() - 0.5) * 0.05;
+      const roughness = Math.max(0.24, Math.min(0.48, 0.36 + streakOffset + fineGrain));
+
+      const byte = Math.max(60, Math.min(122, Math.round(roughness * 255)));
+      const idx = (y * size + x) * 4;
+      data[idx] = byte;
+      data[idx + 1] = byte;
+      data[idx + 2] = byte;
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = configureRepeat(new THREE.CanvasTexture(canvas), rx, ry, false);
+  cache.set(key, tex);
+  return tex;
+}
+
+function fitCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  startPx: number,
+  minPx: number,
+  maxWidth: number
+): number {
+  let size = startPx;
+  while (size > minPx) {
+    ctx.font = `bold ${size}px sans-serif`;
+    if (ctx.measureText(text).width <= maxWidth) {
+      return size;
+    }
+    size -= 2;
+  }
+  ctx.font = `bold ${minPx}px sans-serif`;
+  return minPx;
+}
+
+/**
  * Crisp green Indian highway directional gantry signboard texture.
  */
 export function getRoadSignTexture(title: string, subtitle: string): THREE.CanvasTexture | null {
@@ -289,14 +431,17 @@ export function getRoadSignTexture(title: string, subtitle: string): THREE.Canva
   ctx.lineWidth = 8;
   ctx.strokeRect(10, 10, 492, 172);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 46px sans-serif';
+  const maxWidth = 464; // 24px horizontal padding on each side
   ctx.textAlign = 'center';
-  ctx.fillText(title, 256, 86);
+  ctx.textBaseline = 'middle';
 
+  fitCanvasText(ctx, title, 42, 24, maxWidth);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(title, 256, 74, maxWidth);
+
+  fitCanvasText(ctx, subtitle, 26, 17, maxWidth);
   ctx.fillStyle = '#fde68a';
-  ctx.font = 'bold 28px sans-serif';
-  ctx.fillText(subtitle, 256, 138);
+  ctx.fillText(subtitle, 256, 128, maxWidth);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -328,18 +473,51 @@ export function getMarketSignTexture(
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, 496, 144);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 34px sans-serif';
+  const maxWidth = 464;
   ctx.textAlign = 'center';
-  ctx.fillText(title, 256, 72);
+  ctx.textBaseline = 'middle';
 
+  fitCanvasText(ctx, title, 34, 20, maxWidth);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(title, 256, 60, maxWidth);
+
+  fitCanvasText(ctx, subtitle, 22, 15, maxWidth);
   ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 22px sans-serif';
-  ctx.fillText(subtitle, 256, 118);
+  ctx.fillText(subtitle, 256, 110, maxWidth);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Warm soft radial glow pool texture for night streetlamp ground pools.
+ */
+export function getLampPoolTexture(): THREE.CanvasTexture | null {
+  const key = 'lamp-ground-pool';
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const res = createCanvas(256);
+  if (!res) return null;
+  const [canvas, ctx] = res;
+
+  ctx.clearRect(0, 0, 256, 256);
+  const grad = ctx.createRadialGradient(128, 128, 4, 128, 128, 126);
+  grad.addColorStop(0.0, 'rgba(255, 228, 164, 0.92)');
+  grad.addColorStop(0.28, 'rgba(255, 206, 122, 0.56)');
+  grad.addColorStop(0.62, 'rgba(255, 184, 92, 0.18)');
+  grad.addColorStop(1.0, 'rgba(255, 168, 72, 0.0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   cache.set(key, tex);
   return tex;

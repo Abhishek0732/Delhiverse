@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
+import { scaleLodDistances, selectLodTier } from '../assets/lodHelpers';
+import { detectDeviceCapabilities } from '../platform/deviceCapabilities';
+import { clampCapByPreset, resolveQualityPreset } from '../platform/qualityPresets';
 import { worldRuntime, type WorldVehicleRecord } from '../systems/worldRuntime';
 import { VEHICLE_SPECS, type VehicleKind } from '../vehicles/vehicleCatalog';
 import { VehicleMesh } from '../vehicles/VehicleMesh';
@@ -70,7 +73,16 @@ const MALL_SHUTTLE_ROUTE: Array<[number, number]> = [
 
 const ROUNDABOUT_ROUTE = buildRoundaboutRoute(0, -95, 46, 16);
 
-const SEDAN_PAINTS = ['#e2e8f0', '#64748b', '#1e40af', '#7f1d1d', '#334155'];
+const SEDAN_PAINTS = ['#e2e8f0', '#64748b', '#1e40af', '#7f1d1d', '#334155', '#0f766e', '#b45309'];
+const AUTO_PAINTS = ['#15803d', '#059669', '#0f766e', '#166534'];
+const BUS_PAINTS = ['#dc2626', '#1d4ed8', '#ea580c', '#15803d'];
+
+function pickAiPaint(kind: VehicleKind, idx: number): string | undefined {
+  if (kind === 'sedan') return SEDAN_PAINTS[idx % SEDAN_PAINTS.length];
+  if (kind === 'auto') return AUTO_PAINTS[idx % AUTO_PAINTS.length];
+  if (kind === 'bus') return BUS_PAINTS[idx % BUS_PAINTS.length];
+  return undefined;
+}
 
 function createInitialVehicles(
   starterKind: VehicleKind,
@@ -133,8 +145,7 @@ function createInitialVehicles(
   const parkedRecords: WorldVehicleRecord[] = parkedDefs.map((p, idx) => ({
     id: p.id,
     kind: p.kind,
-    paintColor:
-      p.paintColor ?? (p.kind === 'sedan' ? SEDAN_PAINTS[idx % SEDAN_PAINTS.length] : undefined),
+    paintColor: p.paintColor ?? pickAiPaint(p.kind, idx),
     behavior: 'parked',
     x: p.x,
     y: 0,
@@ -152,7 +163,7 @@ function createInitialVehicles(
     return {
       id: d.id,
       kind: d.kind,
-      paintColor: d.kind === 'sedan' ? SEDAN_PAINTS[idx % SEDAN_PAINTS.length] : undefined,
+      paintColor: pickAiPaint(d.kind, idx),
       behavior: 'ai',
       x: sx,
       y: 0,
@@ -194,8 +205,41 @@ export function TrafficSystem() {
   const isPaused = useGameStore((s) => s.isPaused);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const trafficDensity = useGameStore((s) => s.settings.trafficDensity);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const renderScale = useGameStore((s) => s.settings.renderScale);
   useGameStore((s) => s.garageRevision);
   const effectivePaused = screen !== 'playing' || isPaused;
+
+  const qualityPreset = useMemo(
+    () => resolveQualityPreset(graphicsQuality, renderScale, detectDeviceCapabilities()),
+    [graphicsQuality, renderScale]
+  );
+  const lodThresholds = useMemo(
+    () => scaleLodDistances({ near: 24, mid: 44, far: 260 }, qualityPreset.lodDistanceBias),
+    [qualityPreset.lodDistanceBias]
+  );
+  const meshActiveRadius =
+    graphicsQuality === 'low'
+      ? 72
+      : graphicsQuality === 'medium'
+        ? 145
+        : AI_MESH_ACTIVE_RADIUS;
+
+  const [lodTiers, setLodTiers] = useState<Array<0 | 1 | 2>>(() => {
+    const px = worldRuntime.player.x;
+    const pz = worldRuntime.player.z;
+    return vehicles.map((v) => {
+      const dist = Math.hypot(v.x - px, v.z - pz);
+      const tier = selectLodTier(dist, lodThresholds);
+      return (tier > 2 ? 2 : tier) as 0 | 1 | 2;
+    });
+  });
+  const lodTiersRef = useRef<Array<0 | 1 | 2>>(lodTiers);
+  const lodCheckTimerRef = useRef(0.5);
+
+  useEffect(() => {
+    lodCheckTimerRef.current = 0.5;
+  }, [lodThresholds]);
 
   useEffect(() => {
     worldRuntime.vehicles = vehicles;
@@ -207,10 +251,18 @@ export function TrafficSystem() {
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     frameParityRef.current = (frameParityRef.current + 1) % 2;
-    const maxAiActive = TRAFFIC_AI_CAPS[trafficDensity];
+    const maxAiActive = clampCapByPreset(
+      TRAFFIC_AI_CAPS[trafficDensity],
+      qualityPreset.maxAiVehiclesCap
+    );
     let aiSeen = 0;
     const px = worldRuntime.player.x;
     const pz = worldRuntime.player.z;
+
+    lodCheckTimerRef.current += dt;
+    const shouldUpdateLod = lodCheckTimerRef.current >= 0.5;
+    if (shouldUpdateLod) lodCheckTimerRef.current = 0;
+    let lodChanged = false;
 
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
@@ -231,7 +283,16 @@ export function TrafficSystem() {
       }
 
       const distToPlayer = Math.hypot(v.x - px, v.z - pz);
-      const isMeshActive = screen !== 'playing' || distToPlayer <= AI_MESH_ACTIVE_RADIUS;
+      const isMeshActive = distToPlayer <= meshActiveRadius;
+
+      if (shouldUpdateLod && isMeshActive) {
+        const rawTier = selectLodTier(distToPlayer, lodThresholds);
+        const clampedTier = (rawTier > 2 ? 2 : rawTier) as 0 | 1 | 2;
+        if (lodTiersRef.current[i] !== clampedTier) {
+          lodTiersRef.current[i] = clampedTier;
+          lodChanged = true;
+        }
+      }
       const isSimActive = !effectivePaused && distToPlayer <= AI_SIM_ACTIVE_RADIUS;
       const isNearSim = distToPlayer <= AI_NEAR_SIM_RADIUS;
       const shouldStepThisFrame = isNearSim || frameParityRef.current === i % 2;
@@ -273,6 +334,10 @@ export function TrafficSystem() {
         parked: v.behavior === 'parked'
       };
     }
+
+    if (lodChanged) {
+      setLodTiers([...lodTiersRef.current]);
+    }
   });
 
   const headlightsOn = timeOfDay !== 'golden';
@@ -303,6 +368,7 @@ export function TrafficSystem() {
                 headlightsOn={headlightsOn}
                 paintColor={v.paintColor}
                 wheelSpinRef={wheelSpinRefs[idx]}
+                lodTier={lodTiers[idx] ?? 0}
               />
             </group>
           </RigidBody>

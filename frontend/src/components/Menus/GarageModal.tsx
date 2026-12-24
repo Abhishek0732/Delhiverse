@@ -1,6 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
+import { configureAssetLoaders, disposeRendererAssetCache } from '../../game/assets/assetLoader';
+import { disposeSharedPbrMaterials } from '../../game/environment/pbrMaterials';
 import {
   isVehicleColorUnlocked,
   isVehicleUnlocked,
@@ -32,6 +35,7 @@ function TurntableVehicle({ kind, paintColor }: { kind: VehicleKind; paintColor:
 }
 
 export function GaragePanel({ onBack }: { onBack: () => void }) {
+  const garageGlRef = useRef<THREE.WebGLRenderer | null>(null);
   const screen = useGameStore((s) => s.screen);
   const xp = useGameStore((s) => s.xp);
   const selectedKind = useGameStore((s) => s.selectedGarageVehicle);
@@ -39,6 +43,16 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
   const selectGarageVehicle = useGameStore((s) => s.selectGarageVehicle);
   const setVehiclePaint = useGameStore((s) => s.setVehiclePaint);
   const spawnGarageVehicleInWorld = useGameStore((s) => s.spawnGarageVehicleInWorld);
+
+  useEffect(() => {
+    return () => {
+      if (garageGlRef.current) {
+        disposeSharedPbrMaterials(garageGlRef.current);
+        disposeRendererAssetCache(garageGlRef.current);
+        garageGlRef.current = null;
+      }
+    };
+  }, []);
 
   const spec = VEHICLE_SPECS[selectedKind];
   const storedPaint = vehiclePaintMap[selectedKind] ?? spec.colorOptions[0].hex;
@@ -82,9 +96,39 @@ export function GaragePanel({ onBack }: { onBack: () => void }) {
 
       <div className="garage-grid">
         <div className="garage-preview-box">
-          <Canvas camera={{ fov: 42, position: [4.2, 2.2, 5.2] }} dpr={[1, 1.5]}>
+          <Canvas
+            camera={{ fov: 42, position: [4.2, 2.2, 5.2] }}
+            dpr={[1, 1.5]}
+            gl={{
+              antialias: true,
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.05
+            }}
+            onCreated={({ gl }) => {
+              garageGlRef.current = gl;
+              configureAssetLoaders(gl);
+            }}
+          >
             <color attach="background" args={['#151311']} />
-            <ambientLight intensity={0.75} />
+            <Environment resolution={64} environmentIntensity={0.75}>
+              <Lightformer
+                form="rect"
+                intensity={2.2}
+                color="#fff3dc"
+                scale={[12, 6, 1]}
+                position={[4, 6, 6]}
+                target={[0, 0, 0]}
+              />
+              <Lightformer
+                form="ring"
+                intensity={1.1}
+                color="#93c5fd"
+                scale={10}
+                position={[-4, 5, -4]}
+                target={[0, 0, 0]}
+              />
+            </Environment>
+            <ambientLight intensity={0.65} />
             <directionalLight position={[6, 8, 5]} intensity={1.8} color="#fff1d6" />
             <directionalLight position={[-5, 4, -4]} intensity={0.7} color="#93c5fd" />
             <TurntableVehicle kind={selectedKind} paintColor={activePaint} />

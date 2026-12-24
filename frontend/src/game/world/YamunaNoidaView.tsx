@@ -1,11 +1,13 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { RigidBody } from '@react-three/rapier';
+import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
-import {
-  getAsphaltTextures,
-  getGlassFacadeTexture,
-  getWaterBumpTexture
-} from '../environment/proceduralTextures';
+import { populateInstancedMatrices, type InstancedTransform } from '../assets/lodHelpers';
+import { getSharedPbrMaterial } from '../environment/pbrMaterials';
+import { getGlassFacadeTexture } from '../environment/proceduralTextures';
+import { detectDeviceCapabilities } from '../platform/deviceCapabilities';
+import { resolveQualityPreset } from '../platform/qualityPresets';
 
 interface TowerSpec {
   id: string;
@@ -60,33 +62,139 @@ const NOIDA_TOWERS: TowerSpec[] = [
   }
 ];
 
+const CABLE_X_OFFSETS = [-24, -17, -10, 10, 17, 24] as const;
+
 /**
  * Yamuna River, Signature/DND-inspired Cable-Stayed Bridge, and Noida Sector 18 Skyline.
  */
 export function YamunaNoidaView() {
+  const gl = useThree((s) => s.gl);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const weather = useGameStore((s) => s.weather);
+  const weatherEffects = useGameStore((s) => s.settings.weatherEffects);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const renderScale = useGameStore((s) => s.settings.renderScale);
+  const screen = useGameStore((s) => s.screen);
+  const isPaused = useGameStore((s) => s.isPaused);
+
   const glow = timeOfDay === 'night' ? 2.0 : timeOfDay === 'dusk' ? 1.2 : 0.45;
 
+  const preset = useMemo(
+    () => resolveQualityPreset(graphicsQuality, renderScale, detectDeviceCapabilities()),
+    [graphicsQuality, renderScale]
+  );
+
+  const wetRoads =
+    weather === 'rain' && weatherEffects !== 'off' && preset.enableWetRoadReflections;
+  const roadSurfaceId = wetRoads ? 'asphalt-wet' : 'asphalt-dry';
+
   const glassTex = useMemo(() => getGlassFacadeTexture(3, 6), []);
-  const waterBump = useMemo(() => getWaterBumpTexture(6, 24), []);
-  const asphalt = useMemo(() => getAsphaltTextures(3, 24), []);
-  const asphaltCross = useMemo(() => getAsphaltTextures(12, 3), []);
+
+  const yamunaWaterMat = useMemo(
+    () =>
+      getSharedPbrMaterial('canal-water', {
+        gl,
+        repeat: [10, 56],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
+
+  const asphaltLongMat = useMemo(
+    () =>
+      getSharedPbrMaterial(roadSurfaceId, {
+        gl,
+        repeat: [3, 24],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier,
+        wetFactor: wetRoads ? 0.92 : 0
+      }),
+    [gl, roadSurfaceId, preset.anisotropy, preset.textureTier, wetRoads]
+  );
+
+  const asphaltCrossMat = useMemo(
+    () =>
+      getSharedPbrMaterial(roadSurfaceId, {
+        gl,
+        repeat: [12, 3],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier,
+        wetFactor: wetRoads ? 0.92 : 0
+      }),
+    [gl, roadSurfaceId, preset.anisotropy, preset.textureTier, wetRoads]
+  );
+
+  const cableInstRef = useRef<THREE.InstancedMesh>(null);
+  const unitCableGeo = useMemo(() => new THREE.CylinderGeometry(0.09, 0.09, 1, 6), []);
+  const cableMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#e2e8f0',
+        metalness: 0.72,
+        roughness: 0.28
+      }),
+    []
+  );
+  useEffect(() => {
+    return () => {
+      unitCableGeo.dispose();
+      cableMat.dispose();
+    };
+  }, [unitCableGeo, cableMat]);
+
+  const cableTransforms = useMemo<InstancedTransform[]>(() => {
+    const topX = 4;
+    const topY = 41;
+    return CABLE_X_OFFSETS.map((xOffset) => {
+      const dx = xOffset - topX;
+      const dy = 1.2 - topY;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dx, -dy);
+      return {
+        position: [(topX + xOffset) / 2, (topY + 1.2) / 2, -9.8],
+        rotation: [0, 0, angle],
+        scale: [1, len, 1]
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (cableInstRef.current) {
+      populateInstancedMatrices(cableInstRef.current, cableTransforms);
+    }
+  }, [cableTransforms]);
+
+  useFrame((_, rawDelta) => {
+    if (screen === 'playing' && isPaused) return;
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05);
+    if (yamunaWaterMat.bumpMap) {
+      yamunaWaterMat.bumpMap.offset.y = (yamunaWaterMat.bumpMap.offset.y + dt * 0.045) % 1;
+      yamunaWaterMat.bumpMap.offset.x = (yamunaWaterMat.bumpMap.offset.x + dt * 0.01) % 1;
+    }
+    if (yamunaWaterMat.normalMap) {
+      yamunaWaterMat.normalMap.offset.y = (yamunaWaterMat.normalMap.offset.y + dt * 0.045) % 1;
+      yamunaWaterMat.normalMap.offset.x = (yamunaWaterMat.normalMap.offset.x + dt * 0.01) % 1;
+    }
+  });
 
   return (
     <group>
-      {/* Yamuna Riverbed & Water Plane (x from 166 to 226) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[196, 0.015, 0]} receiveShadow>
+      {/* Yamuna Riverbed Backing & Reflective Water Plane (x from 166 to 226) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[196, 0.008, 0]} receiveShadow>
         <planeGeometry args={[60, 620]} />
-        <meshStandardMaterial
-          color="#2c5e70"
-          bumpMap={waterBump ?? undefined}
-          bumpScale={0.05}
-          roughness={0.14}
-          metalness={0.52}
-        />
+        <meshStandardMaterial color="#16232b" roughness={0.95} metalness={0.05} />
+      </mesh>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[196, 0.045, 0]}
+        material={yamunaWaterMat}
+        receiveShadow
+      >
+        <planeGeometry args={[60, 620]} />
       </mesh>
 
-      {/* Riverbank Stone Embankments with Colliders */}
+      {/* Riverbank Stone Embankments */}
       {[166, 226].map((x) => (
         <mesh key={x} position={[x, 0.45, 0]} receiveShadow>
           <boxGeometry args={[2.2, 0.9, 620]} />
@@ -96,15 +204,13 @@ export function YamunaNoidaView() {
 
       {/* Yamuna Cable-Stayed Bridge (carries Janpath East at z = -15 into Noida) */}
       <group position={[196, 0, -15]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]} receiveShadow>
+        <mesh
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, 0.06, 0]}
+          material={asphaltCrossMat}
+          receiveShadow
+        >
           <planeGeometry args={[64, 18]} />
-          <meshStandardMaterial
-            color="#383c42"
-            map={asphaltCross?.map}
-            bumpMap={asphaltCross?.bumpMap}
-            bumpScale={0.03}
-            roughness={0.85}
-          />
         </mesh>
 
         {/* Bridge Safety Side Barriers (solid colliders) */}
@@ -125,57 +231,38 @@ export function YamunaNoidaView() {
           </mesh>
         </RigidBody>
 
-        {/* Steel Stay Cables fanning down to the bridge deck */}
-        {[-24, -17, -10, 10, 17, 24].map((xOffset) => {
-          const topX = 4;
-          const topY = 41;
-          const dx = xOffset - topX;
-          const dy = 1.2 - topY;
-          const len = Math.hypot(dx, dy);
-          const angle = Math.atan2(dx, -dy);
-          return (
-            <mesh
-              key={xOffset}
-              position={[(topX + xOffset) / 2, (topY + 1.2) / 2, -9.8]}
-              rotation={[0, 0, angle]}
-            >
-              <cylinderGeometry args={[0.09, 0.09, len, 6]} />
-              <meshStandardMaterial color="#e2e8f0" metalness={0.7} roughness={0.3} />
-            </mesh>
-          );
-        })}
+        {/* Instanced Steel Stay Cables fanning down to the bridge deck */}
+        <instancedMesh
+          ref={cableInstRef}
+          args={[unitCableGeo, cableMat, cableTransforms.length]}
+          frustumCulled={false}
+        />
       </group>
 
       {/* Noida Sector 18 Expressway & Roads */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[275, 0.022, -5]} receiveShadow>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[275, 0.022, -5]}
+        material={asphaltLongMat}
+        receiveShadow
+      >
         <planeGeometry args={[20, 326]} />
-        <meshStandardMaterial
-          color="#383c42"
-          map={asphalt?.map}
-          bumpMap={asphalt?.bumpMap}
-          bumpScale={0.03}
-          roughness={0.86}
-        />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[278, 0.023, -15]} receiveShadow>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[278, 0.023, -15]}
+        material={asphaltCrossMat}
+        receiveShadow
+      >
         <planeGeometry args={[106, 18]} />
-        <meshStandardMaterial
-          color="#383c42"
-          map={asphaltCross?.map}
-          bumpMap={asphaltCross?.bumpMap}
-          bumpScale={0.03}
-          roughness={0.86}
-        />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[278, 0.023, 65]} receiveShadow>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[278, 0.023, 65]}
+        material={asphaltCrossMat}
+        receiveShadow
+      >
         <planeGeometry args={[92, 16]} />
-        <meshStandardMaterial
-          color="#383c42"
-          map={asphaltCross?.map}
-          bumpMap={asphaltCross?.bumpMap}
-          bumpScale={0.03}
-          roughness={0.86}
-        />
       </mesh>
 
       {/* Noida High-Rise Skyline & Tech Towers with Curtain-Wall Glass */}

@@ -6,7 +6,7 @@ import {
   ROAD_SEGMENTS,
   WORLD_BOUNDS
 } from './worldData';
-import { resolveLoadedDistrictZones } from './worldStreaming';
+import { getDistrictStreamingScale, resolveLoadedDistrictZones } from './worldStreaming';
 
 describe('worldData bounds & segments', () => {
   it('clamps out-of-bounds coordinates inside the playable NCR ground plane', () => {
@@ -62,6 +62,45 @@ describe('worldStreaming', () => {
     // Moving to just outside loadRadius (365m) keeps it loaded if already loaded (<= 410m)
     const hysteresisKeep = resolveLoadedDistrictZones(240, 355, new Set(['yamuna-noida']), OUTER_DISTRICT_ZONES);
     expect(hysteresisKeep.has('yamuna-noida')).toBe(true);
+  });
+
+  it('scales district streaming radii by graphics quality while preserving hysteresis', () => {
+    const highScale = getDistrictStreamingScale('high');
+    const mediumScale = getDistrictStreamingScale('medium');
+    const lowScale = getDistrictStreamingScale('low');
+
+    expect(highScale).toBe(0.72);
+    expect(mediumScale).toBe(0.48);
+    expect(lowScale).toBe(0.36);
+    expect(highScale).toBeGreaterThan(mediumScale);
+    expect(mediumScale).toBeGreaterThan(lowScale);
+
+    // At player spawn (0, 24), red-fort (0, -295) is 319m away -> unmounted on medium and low
+    const spawnMed = resolveLoadedDistrictZones(0, 24, new Set(), OUTER_DISTRICT_ZONES, mediumScale);
+    const spawnLow = resolveLoadedDistrictZones(0, 24, new Set(), OUTER_DISTRICT_ZONES, lowScale);
+    expect(spawnMed.has('red-fort')).toBe(false);
+    expect(spawnLow.has('red-fort')).toBe(false);
+
+    // Moving north toward Red Fort (0, -200, dist=95m) mounts red-fort on both medium and low
+    const northMed = resolveLoadedDistrictZones(0, -200, spawnMed, OUTER_DISTRICT_ZONES, mediumScale);
+    const northLow = resolveLoadedDistrictZones(0, -200, spawnLow, OUTER_DISTRICT_ZONES, lowScale);
+    expect(northMed.has('red-fort')).toBe(true);
+    expect(northLow.has('red-fort')).toBe(true);
+
+    // Medium red-fort scaled radii: load = 340*0.48 = 163.2m, unload = 390*0.48 = 187.2m
+    // At (0, -120) dist is 175m: inside unload band, outside load band
+    const bandUnmounted = resolveLoadedDistrictZones(0, -120, new Set(), OUTER_DISTRICT_ZONES, mediumScale);
+    const bandMounted = resolveLoadedDistrictZones(0, -120, new Set(['red-fort']), OUTER_DISTRICT_ZONES, mediumScale);
+    expect(bandUnmounted.has('red-fort')).toBe(false);
+    expect(bandMounted.has('red-fort')).toBe(true);
+
+    // Even under extreme scale where MIN_SCALED_LOAD_RADIUS (100m) clamps loadRadius,
+    // unloadRadius retains at least MIN_HYSTERESIS_GAP (15m) above loadRadius
+    const tinyScale = 0.1;
+    const clampedUnmounted = resolveLoadedDistrictZones(0, -187, new Set(), OUTER_DISTRICT_ZONES, tinyScale);
+    const clampedMounted = resolveLoadedDistrictZones(0, -187, new Set(['red-fort']), OUTER_DISTRICT_ZONES, tinyScale);
+    expect(clampedUnmounted.has('red-fort')).toBe(false); // dist=108m > 100m loadRadius
+    expect(clampedMounted.has('red-fort')).toBe(true);    // dist=108m <= 115m unloadRadius
   });
 });
 

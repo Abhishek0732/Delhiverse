@@ -1,12 +1,16 @@
-import { Component, type ReactNode, useEffect, useRef } from 'react';
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { configureAssetLoaders, disposeRendererAssetCache } from '../../game/assets/assetLoader';
+import { disposeSharedPbrMaterials } from '../../game/environment/pbrMaterials';
 import { GameEngine } from '../../game/engine/GameEngine';
 import { detectDeviceCapabilities } from '../../game/platform/deviceCapabilities';
+import { resolveQualityPreset } from '../../game/platform/qualityPresets';
 import { gameInput } from '../../game/systems/InputManager';
 import { useGameStore } from '../../stores/gameStore';
 
 function ViewportResizeSync() {
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
   const renderScale = useGameStore((s) => s.settings.renderScale);
   const setDpr = useThree((s) => s.setDpr);
   const gl = useThree((s) => s.gl);
@@ -19,14 +23,13 @@ function ViewportResizeSync() {
     const syncViewport = () => {
       const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
       const caps = detectDeviceCapabilities();
-      const maxDpr = caps.isMobileOrTabletSize && caps.hasTouch ? 1.65 : 2;
-      const targetDpr = Math.min(maxDpr, Math.max(0.5, baseDpr * renderScale));
-      setDpr(targetDpr);
+      const preset = resolveQualityPreset(graphicsQuality, renderScale, caps, baseDpr);
+      setDpr(preset.dpr);
 
       const width = Math.max(1, window.visualViewport?.width ?? window.innerWidth ?? 1280);
       const height = Math.max(1, window.visualViewport?.height ?? window.innerHeight ?? 720);
       setSize(width, height);
-      gl.setPixelRatio(targetDpr);
+      gl.setPixelRatio(preset.dpr);
       gl.setSize(width, height, false);
       if ('aspect' in camera && typeof camera.updateProjectionMatrix === 'function') {
         (camera as THREE.PerspectiveCamera).aspect = width / height;
@@ -50,7 +53,7 @@ function ViewportResizeSync() {
       window.removeEventListener('orientationchange', scheduleSync);
       window.visualViewport?.removeEventListener('resize', scheduleSync);
     };
-  }, [renderScale, setDpr, gl, camera, setSize]);
+  }, [graphicsQuality, renderScale, setDpr, gl, camera, setSize]);
 
   return null;
 }
@@ -87,8 +90,11 @@ class CanvasErrorBoundary extends Component<
 
 export function GameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const glRef = useRef<THREE.WebGLRenderer | null>(null);
+  const cleanupContextListenersRef = useRef<(() => void) | null>(null);
   const wasLockedRef = useRef(false);
   const programmaticUnlockRef = useRef(false);
+  const [contextLost, setContextLost] = useState(false);
 
   const screen = useGameStore((s) => s.screen);
   const isPaused = useGameStore((s) => s.isPaused);
@@ -97,6 +103,23 @@ export function GameCanvas() {
   const setPointerLocked = useGameStore((s) => s.setPointerLocked);
   const setPaused = useGameStore((s) => s.setPaused);
   const effectivePaused = screen !== 'playing' || isPaused;
+
+  const qualityPreset = useMemo(() => {
+    const baseDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    return resolveQualityPreset(graphicsQuality, renderScale, detectDeviceCapabilities(), baseDpr);
+  }, [graphicsQuality, renderScale]);
+
+  useEffect(() => {
+    return () => {
+      cleanupContextListenersRef.current?.();
+      cleanupContextListenersRef.current = null;
+      if (glRef.current) {
+        disposeSharedPbrMaterials(glRef.current);
+        disposeRendererAssetCache(glRef.current);
+        glRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onPointerLockChange = () => {
@@ -167,15 +190,45 @@ export function GameCanvas() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <CanvasErrorBoundary>
+        {contextLost ? (
+          <div className="canvas-fallback" role="alert">
+            <h2>WebGL Context Interrupted</h2>
+            <p>
+              Graphics memory was reclaimed by the browser. Waiting for automatic recovery, or reload
+              the page if it persists.
+            </p>
+          </div>
+        ) : null}
         <Canvas
-          shadows={graphicsQuality !== 'low'}
-          dpr={renderScale}
+          shadows={qualityPreset.shadows}
+          dpr={qualityPreset.dpr}
           gl={{
             antialias: graphicsQuality !== 'low',
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.02
+            toneMappingExposure: 1.08
           }}
           camera={{ fov: 58, near: 0.1, far: 1200, position: [0, 3.5, 31] }}
+          onCreated={({ gl }) => {
+            glRef.current = gl;
+            configureAssetLoaders(gl);
+            cleanupContextListenersRef.current?.();
+
+            const canvasEl = gl.domElement;
+            const handleLost = (e: Event) => {
+              e.preventDefault();
+              setContextLost(true);
+            };
+            const handleRestored = () => {
+              setContextLost(false);
+              configureAssetLoaders(gl);
+            };
+            canvasEl.addEventListener('webglcontextlost', handleLost, false);
+            canvasEl.addEventListener('webglcontextrestored', handleRestored, false);
+            cleanupContextListenersRef.current = () => {
+              canvasEl.removeEventListener('webglcontextlost', handleLost, false);
+              canvasEl.removeEventListener('webglcontextrestored', handleRestored, false);
+            };
+          }}
         >
           <ViewportResizeSync />
           <GameEngine />

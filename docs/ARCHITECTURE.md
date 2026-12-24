@@ -1,14 +1,14 @@
-# DelhiVerse — Architecture (Frontend-Only Baseline)
+# DelhiVerse — Architecture (Frontend-Only Visual Realism & Simulation)
 
-**Scope:** Verified runtime architecture as of Phase 0 audit, plus target client-side persistence design for upcoming phases.
+**Scope:** Verified runtime architecture following the Milestone 0–7 visual realism, PBR rendering, asset pipeline, and performance optimization upgrade.
 
 ---
 
 ## 1. Architectural Principles
 
 - **Client-side only:** All rendering, physics, AI traffic, pedestrian simulation, missions, audio, and UI execute inside the browser.
-- **No application backend:** There is no API server, database server, user authentication, multiplayer, or cloud sync in scope for initial release.
-- **Static distribution:** `npm run build` compiles TypeScript and bundles static assets into `frontend/dist/`, playable from any static web server.
+- **No application backend:** There is no API server, database server, user authentication, multiplayer, or cloud sync.
+- **Static distribution:** `npm run build` compiles TypeScript and bundles static assets (plus bundled GLB/WebP/HDRI/WASM assets under `public/assets/`) into `frontend/dist/`, playable from any static web server or subpath (`VITE_BASE_PATH || './'`).
 
 ---
 
@@ -17,35 +17,33 @@
 ```text
 Browser (Static Bundle from frontend/dist/)
 └── src/main.tsx
-    └── src/app/App.tsx (QueryClientProvider [currently unused] + app-shell)
+    └── src/app/App.tsx (app-shell, error/loading overlays, UI menus)
         ├── AudioController (src/game/audio/AudioController.tsx)
         │   └── DelhiAudioManager (AudioManager.ts)
-        │       ├── HTMLAudioElement -> /assets/audio/{dhaka,jalandhar,naraina}.mp3
-        │       └── Web Audio API -> Synth fallback, vehicle horns, chimes
+        │       └── Web Audio API -> Engine RPM, horn [H], tire slip, footsteps, rain/city/spatial traffic ambience, UI chimes (mute [U]; MP3/radio removed)
         ├── GameCanvas (src/components/GameCanvas/GameCanvas.tsx)
+        │   ├── ViewportResizeSync + resolveQualityPreset (DPR cap <=1.65 mobile / <=2.0 desktop)
+        │   ├── WebGL context-loss / context-restored recovery & CanvasErrorBoundary
         │   ├── Pointer lock & Escape pause listener
-        │   └── @react-three/fiber <Canvas> (shadows, ACESFilmic, dpr [1, 2])
+        │   └── @react-three/fiber <Canvas> (shadows, ACESFilmicToneMapping)
         │       └── GameEngine (src/game/engine/GameEngine.tsx)
-        │           ├── DelhiEnvironment (Sky, Environment/Lightformers, Fog, Sun)
+        │           ├── DelhiEnvironment (Sky, conditional PMREM HDRI IBL / Lightformer fallback, Fog, Sun, velocity-stretched Rain & Delhi Dust)
         │           └── PhysicsWorld (@react-three/rapier, gravity -22, step 1/60)
-        │               ├── KartavyaPathWorld + District Views
-        │               │   ├── IndiaGateLandmark
-        │               │   ├── RedFortView
-        │               │   ├── CentralDelhiBuildings (also steps traffic signal clock)
-        │               │   ├── DelhiMallView
-        │               │   ├── DelhiMarketsView
-        │               │   ├── MetroStationView (animated trains)
-        │               │   └── YamunaNoidaView
+        │               ├── KartavyaPathWorld + Distance-Streamed District Views (worldStreaming.ts)
+        │               │   ├── IndiaGateLandmark (stepped plinths, Amar Jawan Jyoti, chhatri, colliders)
+        │               │   ├── CentralDelhiBuildings (colonnades, chajjas, night lit windows)
+        │               │   ├── WorldProps (instanced trees, streetlamps + ground pools, benches, bus stops, electric poles & wires)
+        │               │   ├── RedFortView, DelhiMallView, DelhiMarketsView, MetroStationView, YamunaNoidaView
         │               ├── PlayerController (Rapier Capsule + InputManager + Chase Cam)
         │               ├── PlayerVehicle (Mounted when mode === 'driving')
-        │               ├── TrafficSystem (Parked + AI waypoint vehicles)
-        │               ├── PedestrianSystem (Promenade & plaza walkers)
-        │               ├── MarketCrowdSystem (Bazaar shoppers & vendors)
+        │               ├── TrafficSystem (Parked + AI waypoint vehicles, quality-preset capped)
+        │               ├── PedestrianSystem (Promenade, plaza & crossing walkers, quality-preset capped)
+        │               ├── MarketCrowdSystem (InstancedMesh bazaar shoppers & vendors)
         │               └── MissionManager (Beacon mesh + checkpoint & timer checks)
         └── HUD (src/components/HUD/HUD.tsx)
-            ├── Status cards (District, Mission, Wallet/XP/FPS, Radio, Speedometer)
+            ├── Status cards (District, Mission, Wallet/XP/FPS, Audio, Speedometer)
             ├── Minimap (src/components/Map/Minimap.tsx, 2D canvas RAF loop)
-            └── Pause modal
+            └── Pause / Garage (isolated WebGL context) / World Map / Settings modals
 ```
 
 ---
@@ -55,7 +53,7 @@ Browser (Static Bundle from frontend/dist/)
 DelhiVerse uses a deliberate two-tier state model to keep `useFrame` (60 FPS) free of React re-render overhead:
 
 1. **UI / Reactive State — Zustand (`src/stores/gameStore.ts`):**
-   - Stores low-frequency UI and game-state fields: `isPaused`, `isPointerLocked`, `mode` (`'on-foot' | 'driving'`), `activeVehicleLabel`, `timeOfDay`, `currentDistrict`, `districtLabel`, `interactionPrompt`, `fps` (throttled every 0.5s), `isSprinting`, `isMuted`, `isAudioBlocked`, `radioTrackIndex`, `speedKmh` & `handbrakeActive` (throttled every ~80ms), `isHonking`, `wallet`, `xp`, `discoveredLocations`, `activeMission`, `completedMissionIds`, `missionBanner`.
+   - Stores low-frequency UI and game-state fields: `screen`, `menuSubpanel`, `settings`, `isPaused`, `isPointerLocked`, `mode` (`'on-foot' | 'driving'`), `activeVehicleLabel`, `timeOfDay`, `weather`, `currentDistrict`, `districtLabel`, `interactionPrompt`, `fps` (throttled every 0.5s), `isSprinting`, `speedKmh` & `handbrakeActive` (throttled every ~80ms), `isHonking`, `wallet`, `xp`, `discoveredLocations`, `activeMission`, `completedMissionIds`, `missionBanner`.
 2. **High-Frequency Simulation State — Mutable Singleton (`src/game/systems/worldRuntime.ts`):**
    - Updated directly inside R3F `useFrame` callbacks without triggering React renders:
      - `player` & `vehicle` transforms (`x, y, z, yaw`)
@@ -63,7 +61,7 @@ DelhiVerse uses a deliberate two-tier state model to keep `useFrame` (60 FPS) fr
      - `vehicles` pool (`WorldVehicleRecord[]`) shared between `TrafficSystem`, `PlayerController` (entry), and `PlayerVehicle` (exit)
      - `trafficBlips` (read by `Minimap` in its `requestAnimationFrame` canvas draw loop)
      - `signalPhase` & `signalClock` (updated in `CentralDelhiBuildings`, read in `TrafficSystem`)
-     - `hornActive` (updated in `AudioController`, read in `MarketCrowdSystem`)
+     - `hornActive` (updated in `GameEngine`/`AudioController`/`gameStore`, read in `TrafficSystem`, `PedestrianSystem`, and `MarketCrowdSystem`)
 
 ---
 
@@ -76,26 +74,29 @@ DelhiVerse uses a deliberate two-tier state model to keep `useFrame` (60 FPS) fr
 
 ---
 
-## 5. Assets & Procedural Generation
+## 5. Assets, PBR Materials & Procedural Generation
 
-- **Textures:** Generated client-side on `<canvas>` in `proceduralTextures.ts` (asphalt, red/buff/cream sandstone, grass, glass curtain walls, water bump, highway gantry signs, market shop signs) and cached in an in-memory `Map`.
-- **3D Geometry:** Composed from Three.js primitives and `ExtrudeGeometry` profiles (`VehicleMesh.tsx`, `IndiaGateLandmark.tsx`, `RedFortView.tsx`, `HumanCharacter.tsx`). No external `.glb`/`.gltf` model files are fetched.
-- **Audio:** 3 CC-BY 4.0 MP3 tracks bundled locally in `frontend/public/assets/audio/` (`dhaka.mp3`, `jalandhar.mp3`, `naraina.mp3`), served statically at `/assets/audio/*.mp3`, with Web Audio synthesis fallback if MP3 playback fails.
+- **Asset Catalog & Context-Isolated Loader (`src/game/assets/assetCatalog.ts`, `assetLoader.ts`, `lodHelpers.ts`):**
+  - Resolves all paths via `import.meta.env.BASE_URL` and `document.baseURI` for subpath safety.
+  - Caches GPU-bound `THREE.Texture`, PMREM `WebGLRenderTarget`, `KTX2Loader`, `DRACOLoader`, and `PMREMGenerator` instances per `THREE.WebGLRenderer` via `WeakMap` so `GameCanvas` and `GarageModal` never share WebGL context objects.
+- **Bundled External Assets (`frontend/public/assets/` — CC0-1.0 / MIT, documented in `docs/ASSETS.md`):**
+  - **HDRIs (`hdri/`):** 1k equirectangular HDRIs for Golden Hour, Dusk, and Night (`golden-delhi-1k.hdr`, `dusk-delhi-1k.hdr`, `night-delhi-1k.hdr`).
+  - **PBR WebP Texture Sets (`textures/`):** Tiered `albedo.webp` (1024) / `albedo-512.webp` (512) plus `normal`, `roughness`, `ao`, and `metalness` maps (`asphalt`, `sandstone-buff`, `sandstone-red`, `concrete`, `bark`, `grass`, `metal-plate`, `metal-painted`, `rubber-tire`, `fabric-weave`, `marble-white`).
+  - **GLB Prop Models (`models/`):** `clay-planter.glb`, `diya-lantern.glb`, `manhole-cover.glb`, `road-barrier.glb`.
+  - **Local Decoders (`decoders/`):** `three@0.169.0` Draco and Basis/KTX2 WASM decoders (zero runtime CDN fetches).
+- **Procedural Fallbacks & Signboards (`src/game/environment/proceduralTextures.ts`, `pbrMaterials.ts`):**
+  - `pbrMaterials.ts` provides context-scoped `MeshStandardMaterial`/`MeshPhysicalMaterial` instances initialized immediately with procedural fallback maps and upgraded smoothly when bundled WebP PBR maps resolve.
+  - `proceduralTextures.ts` generates dynamic road gantry signs, market shop signs, water bump maps, and night streetlamp ground pools in memory.
+- **Audio (`src/game/audio/AudioManager.ts`):** Pure Web Audio API synthesis (engine RPM, vehicle horns, tire slip, footsteps, rain/city/spatial traffic ambience, UI chimes; mute `U`). No external MP3 tracks are bundled or fetched.
 
 ---
 
-## 6. Local Persistence Approach (Target for Phase 8)
+## 6. Local Persistence Approach (Implemented)
 
-Currently, **no browser storage is implemented** (all state resets on refresh). When Phase 8 is implemented, persistence will remain strictly local in the browser:
+Persistence remains strictly local in the browser:
 
-- **`localStorage`** — Lightweight user preferences loaded synchronously at startup:
-  - Audio volumes (master, music, effects) and mute toggle
-  - Mouse/camera sensitivity
-  - Graphics / reduced-effects preferences
-- **`IndexedDB`** — Structured, schema-versioned save slots (`saveVersion`, `savedAt`):
-  - Player transform (`x, y, z, yaw`) and active vehicle/unlocked garage items
-  - `wallet`, `xp`, `discoveredLocations`, `completedMissionIds`, and mission best results
-  - Validated on load with Zod (already in dependencies) with safe fallback/recovery on corrupt or outdated schemas and explicit user confirmation for New Game resets.
+- **`localStorage` (`src/game/systems/settingsStorage.ts`):** Synchronous user preferences validated with Zod (`GameSettingsSchema`), including `graphicsQuality` (`low`/`medium`/`high`), `renderScale`, `trafficDensity`, `weatherEffects`, audio volumes (`masterVolume`, `sfxVolume`, `isMuted`), and mouse/touch sensitivity.
+- **`IndexedDB` (`src/game/storage/saveStorage.ts`):** Schema-versioned save slots (`saveVersion`, `savedAt`) storing player transform, active/unlocked garage vehicles and paint colors, `wallet`, `xp`, `discoveredLocations`, `completedMissionIds`, and best mission times, with JSON backup export/import and safe recovery on corrupt schemas.
 
 ---
 

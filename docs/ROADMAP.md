@@ -52,6 +52,21 @@
 
 ---
 
+## DelhiVerse 3.0 — Visual Realism & Rendering Upgrade (Milestones 0–7)
+
+| Milestone | Name | Status | Notes |
+|---|---|---|---|
+| 0 | Repository audit & visual baseline | **Complete** | Audited codebase/Docker pipeline, captured desktop & mobile baseline screenshots (`901–997` draw calls), defined file ownership & performance budgets. |
+| 1 | Rendering foundation & asset pipeline | **Complete** | Added `assetCatalog.ts`, context-isolated `assetLoader.ts`, local Draco/Basis WASM decoders, Poly Haven CC0 HDRIs & WebP PBR maps, `pbrMaterials.ts`, `qualityPresets.ts`, `lodHelpers.ts`, WebGL context recovery, and gantry sign clipping fix. |
+| 2 | Central Delhi vertical slice | **Complete** | Upgraded `KartavyaPathWorld`, `IndiaGateLandmark`, `CentralDelhiBuildings`, and `WorldProps` with PBR asphalt/sandstone/grass/bark, colonnades, chajjas, Amar Jawan Jyoti cenotaph, instanced trees/lamps/pools/benches/poles/wires, and bundled GLB street props (`1:1` Rapier colliders preserved). |
+| 3 | Vehicles & characters realism | **Complete** | Multi-part PBR metallic/glass/rubber detailing for Cruiser, Sedan, Auto-Rickshaw, DTC Bus, and `HumanCharacter` (plus Garage turntable PBR & isolated WebGL IBL). |
+| 4 | Environment, lighting & weather | **Complete** | PMREM HDRI + hemisphere bounce + fill lighting, runtime shadow-map resizing, wet-road specular reflections, velocity-stretched rain streaks, Delhi haze/dust motes, and recessed canal water depth. |
+| 5 | Living city & outer districts | **Complete** | Rolled out PBR & instanced props across Red Fort, Delhi Mall, Chandni Chowk Markets, Metro Station, and Yamuna/Noida Bridge; converted `MarketCrowdSystem` to 6 `InstancedMesh` batches (`~304` -> 6 draw calls). |
+| 6 | Performance & streaming optimization | **Complete** | Quality-preset LOD distance bias, district streaming hysteresis (`worldStreaming.ts`), dynamic AI/pedestrian/tree density caps, enforcing `<= 350` desktop (`262`), `<= 200` mobile medium (`199`), and `<= 130` mobile low (`129`) draw calls. |
+| 7 | Independent QA & final integration | **Complete** | Verified full Docker test suite, `tsc --noEmit` + `vite build`, Playwright WebGL desktop/mobile before-and-after captures with 0 errors, asset license compliance (`docs/ASSETS.md`), and `docs/QA_REPORT.md`. |
+
+---
+
 ## Phase 0 Findings Relevant to Upcoming Phases
 
 - **Unused placeholders/dependencies identified (not deleted in Phase 0):**

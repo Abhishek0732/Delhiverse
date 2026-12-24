@@ -1,14 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGameStore } from '../../stores/gameStore';
-import {
-  getAsphaltTextures,
-  getGrassTextures,
-  getRoadSignTexture,
-  getSandstoneTextures,
-  getWaterBumpTexture
-} from '../environment/proceduralTextures';
+import { populateInstancedMatrices, type InstancedTransform } from '../assets/lodHelpers';
+import { getSharedPbrMaterial } from '../environment/pbrMaterials';
+import { getRoadSignTexture } from '../environment/proceduralTextures';
+import { detectDeviceCapabilities } from '../platform/deviceCapabilities';
+import { resolveQualityPreset, type TextureTier } from '../platform/qualityPresets';
 import { worldRuntime } from '../systems/worldRuntime';
 import { CentralDelhiBuildings } from './CentralDelhiBuildings';
 import { DelhiMallView } from './DelhiMallView';
@@ -33,11 +33,17 @@ import {
   InstancedRoadMarkings,
   KartavyaCurbBorders,
   PromenadeBenchRow,
+  PromenadeFurnitureRow,
   PromenadeKioskRow,
   StreetLampRow,
-  TreeRow
+  TreeRow,
+  UtilityPoleRow
 } from './WorldProps';
-import { resolveLoadedDistrictZones, setsEqual } from './worldStreaming';
+import {
+  getDistrictStreamingScale,
+  resolveLoadedDistrictZones,
+  setsEqual
+} from './worldStreaming';
 import { YamunaNoidaView } from './YamunaNoidaView';
 
 interface GantrySignProps {
@@ -45,28 +51,80 @@ interface GantrySignProps {
   rotationY?: number;
   title: string;
   subtitle: string;
+  metalMaterial: THREE.Material;
 }
 
-function RoadGantrySign({ position, rotationY = 0, title, subtitle }: GantrySignProps) {
+function RoadGantrySign({
+  position,
+  rotationY = 0,
+  title,
+  subtitle,
+  metalMaterial
+}: GantrySignProps) {
   const signTex = useMemo(() => getRoadSignTexture(title, subtitle), [title, subtitle]);
+
+  const mergedFrameGeo = useMemo(() => {
+    const rawParts: THREE.BufferGeometry[] = [];
+    for (const x of [-6.5, 6.5]) {
+      const col = new THREE.CylinderGeometry(0.18, 0.22, 7.7, 8);
+      col.translate(x, 3.85, 0);
+      rawParts.push(col);
+
+      const plinth = new THREE.BoxGeometry(0.74, 0.16, 0.74);
+      plinth.translate(x, 0.08, 0);
+      rawParts.push(plinth);
+
+      const collar = new THREE.CylinderGeometry(0.26, 0.34, 0.2, 8);
+      collar.translate(x, 0.24, 0);
+      rawParts.push(collar);
+    }
+
+    const upperBar = new THREE.BoxGeometry(14, 0.28, 0.28);
+    upperBar.translate(0, 7.55, 0);
+    rawParts.push(upperBar);
+
+    const lowerBar = new THREE.BoxGeometry(13.4, 0.16, 0.18);
+    lowerBar.translate(0, 4.65, 0);
+    rawParts.push(lowerBar);
+
+    for (const bx of [-3.2, 3.2]) {
+      const bracket = new THREE.BoxGeometry(0.14, 2.9, 0.12);
+      bracket.translate(bx, 6.1, -0.16);
+      rawParts.push(bracket);
+    }
+
+    const normalized = rawParts.map((geo) => {
+      const nonIdx = geo.index ? geo.toNonIndexed() : geo.clone();
+      if (!nonIdx.attributes.uv) {
+        const count = nonIdx.attributes.position.count;
+        nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+      }
+      if (!nonIdx.attributes.normal) {
+        nonIdx.computeVertexNormals();
+      }
+      geo.dispose();
+      return nonIdx;
+    });
+
+    const merged = mergeGeometries(normalized, false);
+    for (const g of normalized) {
+      g.dispose();
+    }
+    return merged ?? new THREE.BoxGeometry(0.1, 0.1, 0.1);
+  }, []);
+
+  useEffect(() => () => mergedFrameGeo.dispose(), [mergedFrameGeo]);
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       {[-6.5, 6.5].map((x) => (
         <RigidBody key={x} type="fixed" colliders={false}>
           <CylinderCollider args={[3.4, 0.24]} position={[x, 3.4, 0]} />
-          <mesh position={[x, 3.4, 0]} castShadow>
-            <cylinderGeometry args={[0.18, 0.22, 6.8, 8]} />
-            <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.4} />
-          </mesh>
         </RigidBody>
       ))}
-      <mesh position={[0, 6.5, 0]} castShadow>
-        <boxGeometry args={[14, 0.3, 0.3]} />
-        <meshStandardMaterial color="#64748b" metalness={0.6} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 6.3, 0]}>
-        <boxGeometry args={[9.2, 2.6, 0.25]} />
+      <mesh geometry={mergedFrameGeo} material={metalMaterial} castShadow receiveShadow />
+      <mesh position={[0, 6.05, 0]}>
+        <boxGeometry args={[9.2, 2.35, 0.25]} />
         <meshStandardMaterial
           map={signTex ?? undefined}
           color="#ffffff"
@@ -78,46 +136,278 @@ function RoadGantrySign({ position, rotationY = 0, title, subtitle }: GantrySign
 }
 
 /**
+ * Raised sandstone coping walls, submerged inner sandstone steps, and dark stone
+ * canal bed for the 4 Central Vista reflecting water channels (x = ±28, z = 25 & 107)
+ * in 3 InstancedMesh draw calls.
+ */
+function CanalCopingBorders({
+  gl,
+  anisotropy,
+  textureTier
+}: {
+  gl: THREE.WebGLRenderer;
+  anisotropy: number;
+  textureTier: TextureTier;
+}) {
+  const outerWallRef = useRef<THREE.InstancedMesh>(null);
+  const innerLedgeRef = useRef<THREE.InstancedMesh>(null);
+  const bedRef = useRef<THREE.InstancedMesh>(null);
+
+  const buffMat = useMemo(
+    () => getSharedPbrMaterial('sandstone-buff', { gl, repeat: [2, 8], anisotropy, textureTier }),
+    [gl, anisotropy, textureTier]
+  );
+  const redMat = useMemo(
+    () => getSharedPbrMaterial('sandstone-red', { gl, repeat: [2, 8], anisotropy, textureTier }),
+    [gl, anisotropy, textureTier]
+  );
+  const darkBedMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#18242b',
+        roughness: 0.92,
+        metalness: 0.08
+      }),
+    []
+  );
+  useEffect(() => () => darkBedMat.dispose(), [darkBedMat]);
+
+  const unitBox = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  useEffect(() => () => unitBox.dispose(), [unitBox]);
+
+  const { outerTransforms, innerTransforms, bedTransforms } = useMemo(() => {
+    const outer: InstancedTransform[] = [];
+    const inner: InstancedTransform[] = [];
+    const beds: InstancedTransform[] = [];
+    for (const cx of [-28, 28]) {
+      for (const cz of [25, 107]) {
+        // Raised outer coping walls (height 0.24m)
+        outer.push(
+          { position: [cx - 4.2, 0.12, cz], scale: [0.46, 0.24, 56.8] },
+          { position: [cx + 4.2, 0.12, cz], scale: [0.46, 0.24, 56.8] },
+          { position: [cx, 0.12, cz - 28.2], scale: [8.86, 0.24, 0.46] },
+          { position: [cx, 0.12, cz + 28.2], scale: [8.86, 0.24, 0.46] }
+        );
+        // Upper inner water-edge sandstone ledges (height 0.10m) + submerged inner steps (top y = 0.044m)
+        inner.push(
+          { position: [cx - 3.78, 0.05, cz], scale: [0.4, 0.1, 56.0] },
+          { position: [cx + 3.78, 0.05, cz], scale: [0.4, 0.1, 56.0] },
+          { position: [cx, 0.05, cz - 27.78], scale: [7.96, 0.1, 0.4] },
+          { position: [cx, 0.05, cz + 27.78], scale: [7.96, 0.1, 0.4] },
+          { position: [cx - 3.45, 0.026, cz], scale: [0.28, 0.036, 55.3] },
+          { position: [cx + 3.45, 0.026, cz], scale: [0.28, 0.036, 55.3] },
+          { position: [cx, 0.026, cz - 27.45], scale: [7.18, 0.036, 0.28] },
+          { position: [cx, 0.026, cz + 27.45], scale: [7.18, 0.036, 0.28] }
+        );
+        // Dark stone canal bed underneath water plane (y = 0.014)
+        beds.push({
+          position: [cx, 0.014, cz],
+          scale: [7.94, 0.016, 55.94]
+        });
+      }
+    }
+    return { outerTransforms: outer, innerTransforms: inner, bedTransforms: beds };
+  }, []);
+
+  useEffect(() => {
+    if (outerWallRef.current) populateInstancedMatrices(outerWallRef.current, outerTransforms);
+    if (innerLedgeRef.current) populateInstancedMatrices(innerLedgeRef.current, innerTransforms);
+    if (bedRef.current) populateInstancedMatrices(bedRef.current, bedTransforms);
+  }, [outerTransforms, innerTransforms, bedTransforms]);
+
+  return (
+    <group>
+      <instancedMesh
+        ref={outerWallRef}
+        args={[unitBox, buffMat, outerTransforms.length]}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={innerLedgeRef}
+        args={[unitBox, redMat, innerTransforms.length]}
+        receiveShadow
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={bedRef}
+        args={[unitBox, darkBedMat, bedTransforms.length]}
+        receiveShadow
+        frustumCulled={false}
+      />
+    </group>
+  );
+}
+
+/**
  * Delhi NCR World:
  * Central Delhi (Kartavya Path, India Gate, Janpath, Rafi Marg, Raisina Hill),
  * Old Delhi (Red Fort / Lal Qila), West Corridor (Delhi Mall Plaza),
  * East Corridor (Delhi Metro Station), and Yamuna Cable-Stayed Bridge into Noida.
  *
- * Static road/prop geometry comes from `worldData.ts`, repeated props share geometries
+ * Static road/prop geometry comes from `worldData.ts`, repeated props are instanced
  * via `WorldProps.tsx`, and distant districts stream in/out via `worldStreaming.ts`.
  */
 export function KartavyaPathWorld() {
+  const gl = useThree((s) => s.gl);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const weather = useGameStore((s) => s.weather);
   const weatherEffects = useGameStore((s) => s.settings.weatherEffects);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const renderScale = useGameStore((s) => s.settings.renderScale);
   const screen = useGameStore((s) => s.screen);
+  const isPaused = useGameStore((s) => s.isPaused);
+
+  const preset = useMemo(
+    () => resolveQualityPreset(graphicsQuality, renderScale, detectDeviceCapabilities()),
+    [graphicsQuality, renderScale]
+  );
+
   const lampIntensity = timeOfDay === 'night' ? 2.8 : timeOfDay === 'dusk' ? 1.9 : 0.9;
   const kioskGlow = timeOfDay === 'night' ? 1.7 : timeOfDay === 'dusk' ? 1.0 : 0.25;
-  const wetRoads = weather === 'rain' && weatherEffects !== 'off';
-  const roadColor = wetRoads ? '#282d35' : '#383c42';
-  const roadRoughness = wetRoads ? 0.26 : 0.86;
-  const roadMetalness = wetRoads ? 0.34 : 0;
+  const wetRoads =
+    weather === 'rain' && weatherEffects !== 'off' && preset.enableWetRoadReflections;
+  const roadSurfaceId = wetRoads ? 'asphalt-wet' : 'asphalt-dry';
 
-  const asphaltLong = useMemo(() => getAsphaltTextures(4, 34), []);
-  const asphaltCross = useMemo(() => getAsphaltTextures(34, 3), []);
-  const asphaltRing = useMemo(() => getAsphaltTextures(12, 12), []);
-  const redStone = useMemo(() => getSandstoneTextures('red', 4, 18), []);
-  const buffStone = useMemo(() => getSandstoneTextures('buff', 4, 4), []);
-  const grassTex = useMemo(() => getGrassTextures(5, 16), []);
-  const waterBump = useMemo(() => getWaterBumpTexture(3, 14), []);
+  const asphaltLongMat = useMemo(
+    () =>
+      getSharedPbrMaterial(roadSurfaceId, {
+        gl,
+        repeat: [4, 34],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier,
+        wetFactor: wetRoads ? 0.92 : 0
+      }),
+    [gl, roadSurfaceId, preset.anisotropy, preset.textureTier, wetRoads]
+  );
+  const asphaltCrossMat = useMemo(
+    () =>
+      getSharedPbrMaterial(roadSurfaceId, {
+        gl,
+        repeat: [34, 3],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier,
+        wetFactor: wetRoads ? 0.92 : 0
+      }),
+    [gl, roadSurfaceId, preset.anisotropy, preset.textureTier, wetRoads]
+  );
+  const asphaltRingMat = useMemo(
+    () =>
+      getSharedPbrMaterial(roadSurfaceId, {
+        gl,
+        repeat: [12, 12],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier,
+        wetFactor: wetRoads ? 0.92 : 0
+      }),
+    [gl, roadSurfaceId, preset.anisotropy, preset.textureTier, wetRoads]
+  );
+  const redSandstoneWalkMat = useMemo(
+    () =>
+      getSharedPbrMaterial('sandstone-red', {
+        gl,
+        repeat: [4, 18],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
+  const buffSandstoneMat = useMemo(
+    () =>
+      getSharedPbrMaterial('sandstone-buff', {
+        gl,
+        repeat: [4, 4],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
+  const redSandstoneDrumMat = useMemo(
+    () =>
+      getSharedPbrMaterial('sandstone-red', {
+        gl,
+        repeat: [4, 4],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
+  const grassVistaMat = useMemo(
+    () =>
+      getSharedPbrMaterial('grass-vista', {
+        gl,
+        repeat: [5, 16],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
+  const canalWaterMat = useMemo(
+    () =>
+      getSharedPbrMaterial('canal-water', {
+        gl,
+        repeat: [3, 14],
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
+  const gantryMetalMat = useMemo(
+    () =>
+      getSharedPbrMaterial('metal-dark', {
+        gl,
+        anisotropy: preset.anisotropy,
+        textureTier: preset.textureTier
+      }),
+    [gl, preset.anisotropy, preset.textureTier]
+  );
 
   const treePositions = useMemo(() => getTreePositions(), []);
   const lampPositions = useMemo(() => getLampPositions(), []);
   const benchPositions = useMemo(() => getPromenadeBenchPositions(), []);
 
-  // Distance-based outer district streaming with hysteresis
+  const districtStreamingScale = getDistrictStreamingScale(graphicsQuality);
+
+  // Distance-based outer district streaming with hysteresis & preset radius scaling
   const [loadedZones, setLoadedZones] = useState<Set<string>>(() =>
-    resolveLoadedDistrictZones(0, 24, new Set(), OUTER_DISTRICT_ZONES)
+    resolveLoadedDistrictZones(0, 24, new Set(), OUTER_DISTRICT_ZONES, districtStreamingScale)
   );
   const loadedZonesRef = useRef(loadedZones);
   const streamCheckElapsed = useRef(0);
 
+  useEffect(() => {
+    const px = screen === 'playing' ? worldRuntime.player.x : 0;
+    const pz = screen === 'playing' ? worldRuntime.player.z : 24;
+    const next = resolveLoadedDistrictZones(
+      px,
+      pz,
+      loadedZonesRef.current,
+      OUTER_DISTRICT_ZONES,
+      districtStreamingScale
+    );
+    if (!setsEqual(loadedZonesRef.current, next)) {
+      loadedZonesRef.current = next;
+      setLoadedZones(next);
+    }
+  }, [districtStreamingScale, screen]);
+
   useFrame((_, rawDelta) => {
+    const paused = screen === 'playing' && isPaused;
+
+    // Gentle canal water ripple scroll when active
+    if (!paused) {
+      const dt = Math.min(Math.max(rawDelta, 0), 0.05);
+      if (canalWaterMat.bumpMap) {
+        canalWaterMat.bumpMap.offset.y = (canalWaterMat.bumpMap.offset.y + dt * 0.06) % 1;
+        canalWaterMat.bumpMap.offset.x = (canalWaterMat.bumpMap.offset.x + dt * 0.015) % 1;
+      }
+      if (canalWaterMat.normalMap) {
+        canalWaterMat.normalMap.offset.y = (canalWaterMat.normalMap.offset.y + dt * 0.06) % 1;
+        canalWaterMat.normalMap.offset.x = (canalWaterMat.normalMap.offset.x + dt * 0.015) % 1;
+      }
+    }
+
     if (screen !== 'playing') return;
     streamCheckElapsed.current += rawDelta;
     if (streamCheckElapsed.current < 0.45) return;
@@ -127,7 +417,8 @@ export function KartavyaPathWorld() {
       worldRuntime.player.x,
       worldRuntime.player.z,
       loadedZonesRef.current,
-      OUTER_DISTRICT_ZONES
+      OUTER_DISTRICT_ZONES,
+      districtStreamingScale
     );
     if (!setsEqual(loadedZonesRef.current, next)) {
       loadedZonesRef.current = next;
@@ -163,106 +454,94 @@ export function KartavyaPathWorld() {
       </RigidBody>
 
       {/* Connected Central & NCR Road Network from worldData */}
-      {centralRoads.map((road, idx) => {
-        const tex = road.textureKind === 'long' ? asphaltLong : asphaltCross;
-        return (
-          <mesh
-            key={road.id}
-            rotation={[-Math.PI / 2, 0, 0]}
-            position={[road.x, 0.02 + idx * 0.0005, road.z]}
-            receiveShadow
-          >
-            <planeGeometry args={[road.width, road.length]} />
-            <meshStandardMaterial
-              color={roadColor}
-              map={tex?.map}
-              bumpMap={tex?.bumpMap}
-              bumpScale={0.03}
-              roughness={roadRoughness}
-              metalness={roadMetalness}
-            />
-          </mesh>
-        );
-      })}
+      {centralRoads.map((road, idx) => (
+        <mesh
+          key={road.id}
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[road.x, 0.02 + idx * 0.0005, road.z]}
+          material={road.textureKind === 'long' ? asphaltLongMat : asphaltCrossMat}
+          receiveShadow
+        >
+          <planeGeometry args={[road.width, road.length]} />
+        </mesh>
+      ))}
 
-      {/* Instanced road lane centerline dashes & zebra crossings (2 draw calls total) */}
+      {/* Instanced road centerline dashes, zebra crossings, edge lines & storm drain grates */}
       <InstancedRoadMarkings zebraCrossings={ZEBRA_CROSSINGS} />
 
-      {/* Red sandstone walkways & granite curbs flanking Kartavya Path */}
+      {/* Red sandstone walkways & bevelled granite/sandstone curbs flanking Kartavya Path */}
       {[-16, 16].map((x) => (
         <group key={x}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.032, 25]} receiveShadow>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[x, 0.032, 25]}
+            material={redSandstoneWalkMat}
+            receiveShadow
+          >
             <planeGeometry args={[8, 60]} />
-            <meshStandardMaterial
-              color="#c26e51"
-              map={redStone?.map}
-              bumpMap={redStone?.bumpMap}
-              bumpScale={0.03}
-              roughness={0.88}
-            />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.032, 107]} receiveShadow>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[x, 0.032, 107]}
+            material={redSandstoneWalkMat}
+            receiveShadow
+          >
             <planeGeometry args={[8, 64]} />
-            <meshStandardMaterial
-              color="#c26e51"
-              map={redStone?.map}
-              bumpMap={redStone?.bumpMap}
-              bumpScale={0.03}
-              roughness={0.88}
-            />
           </mesh>
         </group>
       ))}
-      <KartavyaCurbBorders />
+      <KartavyaCurbBorders
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
 
-      {/* Reflecting water channels with subtle ripple bump */}
+      {/* Reflecting water channels with raised sandstone coping walls, submerged inner steps, dark bed & animated ripple */}
       {[-28, 28].map((x) => (
         <group key={x}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, 25]} receiveShadow>
-            <planeGeometry args={[8, 56]} />
-            <meshStandardMaterial
-              color="#3d7080"
-              bumpMap={waterBump ?? undefined}
-              bumpScale={0.04}
-              roughness={0.16}
-              metalness={0.45}
-            />
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[x, 0.055, 25]}
+            material={canalWaterMat}
+            receiveShadow
+          >
+            <planeGeometry args={[7.94, 55.94]} />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, 107]} receiveShadow>
-            <planeGeometry args={[8, 56]} />
-            <meshStandardMaterial
-              color="#3d7080"
-              bumpMap={waterBump ?? undefined}
-              bumpScale={0.04}
-              roughness={0.16}
-              metalness={0.45}
-            />
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[x, 0.055, 107]}
+            material={canalWaterMat}
+            receiveShadow
+          >
+            <planeGeometry args={[7.94, 55.94]} />
           </mesh>
         </group>
       ))}
+      {graphicsQuality !== 'low' && (
+        <CanalCopingBorders
+          gl={gl}
+          anisotropy={preset.anisotropy}
+          textureTier={preset.textureTier}
+        />
+      )}
 
       {/* Central Vista manicured lawns */}
       {[-42, 42].map((x) => (
         <group key={x}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, 25]} receiveShadow>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[x, 0.018, 25]}
+            material={grassVistaMat}
+            receiveShadow
+          >
             <planeGeometry args={[18, 58]} />
-            <meshStandardMaterial
-              color="#54824b"
-              map={grassTex?.map}
-              bumpMap={grassTex?.bumpMap}
-              bumpScale={0.03}
-              roughness={0.93}
-            />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, 107]} receiveShadow>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[x, 0.018, 107]}
+            material={grassVistaMat}
+            receiveShadow
+          >
             <planeGeometry args={[18, 60]} />
-            <meshStandardMaterial
-              color="#54824b"
-              map={grassTex?.map}
-              bumpMap={grassTex?.bumpMap}
-              bumpScale={0.03}
-              roughness={0.93}
-            />
           </mesh>
         </group>
       ))}
@@ -271,35 +550,28 @@ export function KartavyaPathWorld() {
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[INDIA_GATE_ROUNDABOUT.x, 0.025, INDIA_GATE_ROUNDABOUT.z]}
+        material={asphaltRingMat}
         receiveShadow
       >
         <circleGeometry args={[INDIA_GATE_ROUNDABOUT.outerRadius, 48]} />
-        <meshStandardMaterial
-          color={roadColor}
-          map={asphaltRing?.map}
-          bumpMap={asphaltRing?.bumpMap}
-          bumpScale={0.03}
-          roughness={roadRoughness}
-          metalness={roadMetalness}
-        />
       </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[INDIA_GATE_ROUNDABOUT.x, 0.032, INDIA_GATE_ROUNDABOUT.z]}
+        material={grassVistaMat}
         receiveShadow
       >
         <circleGeometry args={[INDIA_GATE_ROUNDABOUT.innerGrassRadius, 48]} />
-        <meshStandardMaterial color="#528049" map={grassTex?.map} roughness={0.92} />
       </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[INDIA_GATE_ROUNDABOUT.x, 0.038, INDIA_GATE_ROUNDABOUT.z]}
+        material={redSandstoneWalkMat}
         receiveShadow
       >
         <ringGeometry
           args={[INDIA_GATE_ROUNDABOUT.innerWalkRadius, INDIA_GATE_ROUNDABOUT.innerGrassRadius, 48]}
         />
-        <meshStandardMaterial color="#c26e51" map={redStone?.map} roughness={0.86} />
       </mesh>
 
       {/* Directional Road Gantry Signboards */}
@@ -310,6 +582,7 @@ export function KartavyaPathWorld() {
           rotationY={sign.rotationY}
           title={sign.title}
           subtitle={sign.subtitle}
+          metalMaterial={gantryMetalMat}
         />
       ))}
 
@@ -319,34 +592,59 @@ export function KartavyaPathWorld() {
       {/* Central Delhi Buildings & Traffic Lights */}
       <CentralDelhiBuildings />
 
-      {/* Shared-Geometry Street Furniture, Kiosks & Trees */}
-      <TreeRow positions={treePositions} />
-      <StreetLampRow positions={lampPositions} lampIntensity={lampIntensity} />
-      <PromenadeBenchRow benches={benchPositions} />
-      <PromenadeKioskRow kiosks={PROMENADE_KIOSKS} glow={kioskGlow} />
-      <BusStopShelterRow stops={BUS_STOP_SHELTERS} glow={kioskGlow} />
+      {/* Instanced Streetscape, Lamps, Benches, Bus Stops, Utility Poles & Promenade Furniture */}
+      <TreeRow
+        positions={treePositions}
+        maxInstancedTrees={preset.maxInstancedTrees}
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
+      <StreetLampRow
+        positions={lampPositions}
+        lampIntensity={lampIntensity}
+        timeOfDay={timeOfDay}
+        enableStreetlightPools={preset.enableStreetlightPools}
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
+      <PromenadeBenchRow
+        benches={benchPositions}
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
+      <PromenadeKioskRow
+        kiosks={PROMENADE_KIOSKS}
+        glow={kioskGlow}
+        textureTier={preset.textureTier}
+      />
+      <BusStopShelterRow
+        stops={BUS_STOP_SHELTERS}
+        glow={kioskGlow}
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
+      <UtilityPoleRow
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
+      <PromenadeFurnitureRow
+        anisotropy={preset.anisotropy}
+        textureTier={preset.textureTier}
+      />
 
       {/* Raisina Hill / Rashtrapati Bhavan silhouette on the southern horizon */}
       <group position={[0, 0, 195]}>
         <RigidBody type="fixed" colliders="cuboid">
-          <mesh position={[0, 6, 0]} castShadow receiveShadow>
+          <mesh position={[0, 6, 0]} material={buffSandstoneMat} castShadow receiveShadow>
             <boxGeometry args={[95, 12, 26]} />
-            <meshStandardMaterial
-              color="#d19d70"
-              map={buffStone?.map}
-              bumpMap={buffStone?.bumpMap}
-              bumpScale={0.04}
-              roughness={0.82}
-            />
           </mesh>
         </RigidBody>
-        <mesh position={[0, 16, 0]} castShadow>
+        <mesh position={[0, 16, 0]} material={redSandstoneDrumMat} castShadow>
           <cylinderGeometry args={[12, 14, 8, 20]} />
-          <meshStandardMaterial color="#a65f44" map={redStone?.map} roughness={0.8} />
         </mesh>
         <mesh position={[0, 21.5, 0]} castShadow>
           <sphereGeometry args={[11, 22, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#6a5448" roughness={0.75} />
+          <meshStandardMaterial color="#6a5448" roughness={0.62} metalness={0.18} />
         </mesh>
       </group>
 
